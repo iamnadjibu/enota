@@ -9,7 +9,7 @@ export function BrandingProvider({ children }) {
     portalName: 'eNOTA PORTAL',
     headerTitle: 'eNOTA PORTAL',
     logoUrl: '',
-    footerText: 'Designed by NAD PRODUCTION to facilitate Trainees in Filmmaking, Video Production, COLOR GRADING, AI FILMMAKING, VIBE CODING, and Others.'
+    footerText: 'Developed by NEST Gates to facilitate Trainees in Filmmaking, Video Production, COLOR GRADING, AI FILMMAKING, VIBE CODING, and Others.'
   })
   const [loading, setLoading] = useState(true)
 

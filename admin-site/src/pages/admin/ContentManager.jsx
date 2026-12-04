@@ -10,7 +10,7 @@ export default function ContentManager() {
   const { isMaster } = useAuth()
   const toast = useToast()
   const [config, setConfig] = useState({
-    institutions: ['NAD CLASS', 'KSP RWANDA', 'NAD PRODUCTION'],
+    institutions: ['NAD CLASS', 'KSP RWANDA', 'NEST GATES'],
     faculties: [
       'FILMMAKING AND VIDEO PRODUCTION',
       'MULTIMEDIA PRODUCTION',
@@ -21,7 +21,7 @@ export default function ContentManager() {
     headerTitle: 'eNOTA PORTAL',
     portalName: 'eNOTA PORTAL',
     logoUrl: '',
-    footerText: 'Designed by NAD PRODUCTION to facilitate Trainees in Filmmaking and Video Production, COLOR GRADING, AI FILMMAKING, VIBE CODING, and Others. Primarily from NAD CLASS and KSP RWANDA.'
+    footerText: 'Developed by NEST Gates to facilitate Trainees in Filmmaking and Video Production, COLOR GRADING, AI FILMMAKING, VIBE CODING, and Others. Primarily from NAD CLASS and KSP RWANDA.'
   })
   const [loading, setLoading] = useState(true)
   const [newInst, setNewInst] = useState('')

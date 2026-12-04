@@ -27,7 +27,7 @@ export default function Contact() {
   }
 
   const handleWhatsApp = () => {
-    const text = `Hello NAD Production, I am ${formData.firstName} ${formData.lastName} (${formData.regNumber}).\n\n${formData.message}`
+    const text = `Hello eNOTA team, I am ${formData.firstName} ${formData.lastName} (${formData.regNumber}).\n\n${formData.message}`
     window.open(`https://wa.me/250786487234?text=${encodeURIComponent(text)}`, '_blank', 'noopener')
   }
 

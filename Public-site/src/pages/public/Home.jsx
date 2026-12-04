@@ -86,7 +86,7 @@ export default function Home() {
 
           <motion.p initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.65 }}
             className="text-lg sm:text-xl text-muted max-w-2xl mb-10 leading-relaxed">
-            Check marks, download verified transcripts and reach your course materials — all in one place for NAD Production trainees.
+            Check marks, download verified transcripts and reach your course materials — all in one place for eNOTA trainees.
           </motion.p>
 
           <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.85 }}
@@ -133,7 +133,7 @@ export default function Home() {
             <h2 className="text-3xl md:text-5xl font-display font-bold leading-tight mb-5">
               Everything a trainee needs, <span className="text-accent">in one portal</span>
             </h2>
-            <p className="text-lg text-muted">Built by NAD Production for Filmmaking, Video Production, Photography, Colour Grading, AI Filmmaking and more.</p>
+            <p className="text-lg text-muted">Built by NEST Gates for Filmmaking, Video Production, Photography, Colour Grading, AI Filmmaking and more.</p>
           </motion.div>
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
             {FEATURES.map((f, i) => (

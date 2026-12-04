@@ -95,7 +95,7 @@ export async function fileToParts(file) {
 export async function extractMarks(file, { faculty, knownCourses = [], note = '' } = {}) {
   const parts = await fileToParts(file)
   const prompt = [
-    'You extract trainee marks from academic mark sheets for eNOTA Portal (NAD Production, Rwanda).',
+    'You extract trainee marks from academic mark sheets for eNOTA Portal (Rwanda).',
     `The sheet belongs to the faculty/department: ${faculty || 'unknown'}.`,
     knownCourses.length ? `Courses already used in this faculty (prefer these exact names when they match): ${knownCourses.join(', ')}.` : '',
     'Rules:',

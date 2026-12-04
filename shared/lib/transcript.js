@@ -74,7 +74,7 @@ export async function buildTranscript(records, opts = {}) {
   pdf.setFont('helvetica', 'bold').setFontSize(17)
   pdf.text('ACADEMIC TRANSCRIPT', W - M, 18, { align: 'right' })
   pdf.setFont('helvetica', 'normal').setFontSize(9).setTextColor(...C.muted)
-  pdf.text(opts.portalName || 'eNOTA Portal · NAD Production', W - M, 23.5, { align: 'right' })
+  pdf.text(opts.portalName || 'eNOTA Portal · Developed by NEST Gates', W - M, 23.5, { align: 'right' })
   pdf.text(`Ref ${ref}  ·  Issued ${fmtDate(issued)}`, W - M, 28, { align: 'right' })
   pdf.setDrawColor(...C.line).setLineWidth(0.3)
   pdf.line(M, 34, W - M, 34)
@@ -189,22 +189,23 @@ export async function buildTranscript(records, opts = {}) {
   pdf.setDrawColor(...C.muted).setLineWidth(0.2)
   pdf.line(sx, y + 20, W - M, y + 20)
   pdf.setFontSize(8).setTextColor(...C.muted)
-  pdf.text(opts.issuer || 'Academic Registrar, NAD Production', sx, y + 24.5)
+  pdf.text(opts.issuer || 'Academic Registrar, eNOTA Portal', sx, y + 24.5)
 
   // ---------- footer on every page ----------
   const pages = pdf.getNumberOfPages()
   for (let p = 1; p <= pages; p++) {
     pdf.setPage(p)
     pdf.setDrawColor(...C.line).setLineWidth(0.2)
-    pdf.line(M, H - 14, W - M, H - 14)
+    pdf.line(M, H - 15, W - M, H - 15)
     pdf.setFont('helvetica', 'normal').setFontSize(7.5).setTextColor(...C.muted)
-    pdf.text(`${name} · ${reg} · ${ref}`, M, H - 9)
-    pdf.text(`Page ${p} of ${pages}`, W - M, H - 9, { align: 'right' })
+    pdf.text(`${name} · ${reg} · ${ref}`, M, H - 10)
+    pdf.setFontSize(7).text('Developed by NEST Gates · nestgates.site', W / 2, H - 5.5, { align: 'center' })
+    pdf.text(`Page ${p} of ${pages}`, W - M, H - 10, { align: 'right' })
     pdf.setFillColor(...C.brand)
     pdf.rect(0, H - 3, W, 3, 'F')
   }
 
-  pdf.setProperties({ title: `Transcript — ${name} (${reg})`, subject: 'Academic transcript', author: 'eNOTA Portal', creator: 'eNOTA Portal' })
+  pdf.setProperties({ title: `Transcript — ${name} (${reg})`, subject: 'Academic transcript', author: 'eNOTA Portal', creator: 'eNOTA Portal — developed by NEST Gates (nestgates.site)' })
   return pdf
 }
 

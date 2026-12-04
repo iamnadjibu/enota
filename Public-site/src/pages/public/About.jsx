@@ -25,7 +25,7 @@ export default function About() {
         <motion.div {...fadeInUp} className="max-w-3xl mb-24">
           <h1 className="text-4xl md:text-6xl font-display font-extrabold mb-8 tracking-tight">About <span className="text-accent">Us</span></h1>
           <p className="text-xl text-white/70 leading-relaxed font-light">
-            Welcome to NAD Production. Located in the heart of Rwanda, we are a premier creative and digital agency dedicated to bringing visionary ideas to life.
+            Welcome to NEST Gates. Located in the heart of Rwanda, we are a creative and digital company dedicated to bringing visionary ideas to life — including the eNOTA Portal.
           </p>
         </motion.div>
 
@@ -44,7 +44,7 @@ export default function About() {
                 <Award size={24} /> Leadership
               </h2>
               <p className="text-muted leading-relaxed">
-                Under the dynamic leadership of our Managing and General Director, <span className="text-white font-medium">Nadjibullah Uwabato</span>, NAD Production is driven by a relentless commitment to excellence and innovation.
+                Under the dynamic leadership of our Managing and General Director, <span className="text-white font-medium">Nadjibullah Uwabato</span>, NEST Gates is driven by a relentless commitment to excellence and innovation.
               </p>
             </div>
           </motion.div>
