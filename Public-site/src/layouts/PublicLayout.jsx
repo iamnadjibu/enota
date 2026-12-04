@@ -197,7 +197,7 @@ export default function PublicLayout({ children, fullBleed = false }) {
 
         <div className="max-w-7xl mx-auto mt-14 pt-8 border-t border-white/5 flex flex-col md:flex-row items-center justify-between gap-3 text-sm text-subtle">
           <p>&copy; {new Date().getFullYear()} {branding.portalName || 'eNOTA Portal'}. All rights reserved.</p>
-          <p>Made with <span className="text-accent" aria-label="love">♥</span> by <a href="https://iamnadjibu.com" className="hover:text-accent underline underline-offset-2">NAD Production</a></p>
+          <p>Developed with <span className="text-accent" aria-label="love">♥</span> by <a href="https://nestgates.site" target="_blank" rel="noopener noreferrer" className="hover:text-accent underline underline-offset-2">NEST Gates</a></p>
         </div>
       </footer>
     </div>

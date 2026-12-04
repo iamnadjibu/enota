@@ -7,7 +7,7 @@ import ParticleWave from '../../components/ParticleWave'
 
 export default function NotFound() {
   const { pathname } = useLocation()
-  useEffect(() => { document.title = 'Page not found — eNOTA Portal' ; return () => { document.title = 'eNOTA Portal — NAD Production' } }, [])
+  useEffect(() => { document.title = 'Page not found — eNOTA Portal' ; return () => { document.title = 'eNOTA Portal — NEST Gates' } }, [])
 
   return (
     <PublicLayout>
