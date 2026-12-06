@@ -35,7 +35,11 @@ export function programmeStatus(record, faculties) {
 }
 
 const SMALL = new Set(['and', 'of', 'the', 'for', 'in', 'to', '&'])
-const titleCase = s => (s || '').toLowerCase().split(' ').map((w, i) => (i && SMALL.has(w) ? w : w.charAt(0).toUpperCase() + w.slice(1))).join(' ')
+// Abbreviations stay in capitals (AI Filmmaking, ICT, 3D…).
+const ACRONYMS = new Set(['ai', 'ict', 'it', 'tv', '3d', '2d', 'ui', 'ux', 'vr', 'ar', 'dj', 'pr', 'nad', 'ksp'])
+const titleCase = s => (s || '').toLowerCase().split(' ').map((w, i) => (
+  ACRONYMS.has(w) ? w.toUpperCase() : i && SMALL.has(w) ? w : w.charAt(0).toUpperCase() + w.slice(1)
+)).join(' ')
 const listText = names => names.map(titleCase).join(', ')
 
 /** Wording agreed with the portal owner (transcript, results page, account). */
