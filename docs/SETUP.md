@@ -103,6 +103,26 @@ Every row of an uploaded sheet is compared with all trainees already saved:
 
 Saving stays blocked until every decision is made.
 
+**Choosing what to import.** Pick the faculty (or *All faculties*, Super
+Admin only) and tick the module(s) whose marks are in the file; the AI reads
+only those modules and ignores every other column.
+
+**Shared modules such as Final Project** are tagged to several faculties.
+With *All faculties*, each trainee's mark goes to their own record: the
+faculty column in the sheet is used when present; a Multimedia trainee's
+Final Project goes to their Multimedia record; a trainee enrolled in two
+separate faculties appears on two rows and gets one Final Project per
+faculty. If a trainee is not in the database and the sheet has no faculty
+for them, you choose the faculty before saving.
+
+**New faculties** are asked, for every shared module, whether they will
+have it (Admin → Faculties → Add faculty).
+
+**Completion.** Set each faculty's *Required modules* in Admin → Faculties.
+A trainee has completed a faculty when every required module has a mark and
+the average of those modules is at least 50%. Multimedia Production requires
+the required modules of the faculties it includes, plus its own extras.
+
 ## 6. Local development
 
 ```bash
