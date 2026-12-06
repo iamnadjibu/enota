@@ -163,11 +163,16 @@ export function toNumber(v) {
 /** Friendlier messages for common AI Logic failures. */
 export function aiErrorMessage(err) {
   const msg = String(err?.message || '')
-  if (/api-not-enabled|not been used|AI Logic|firebasevertexai|firebaseml/i.test(msg)) {
+  // Order matters: many errors mention the service URL, so match the cause.
+  if (/app.?check|attestation|appCheck\//i.test(msg)) {
+    return 'App Check blocked the request (this browser could not be verified). In the Firebase console open App Check → APIs → Firebase AI Logic and check the reCAPTCHA setup, or temporarily unenforce it. After fixing, reload in a private window: a failed check pauses App Check in this browser for 24 hours.'
+  }
+  if (/SERVICE_DISABLED|has not been used|API_NOT_ENABLED|api-not-enabled|is disabled/i.test(msg)) {
     return 'Gemini is not enabled for this Firebase project yet. In the Firebase console open Build → AI Logic → Get started and choose the Gemini Developer API.'
   }
   if (/quota|429|RESOURCE_EXHAUSTED/i.test(msg)) return 'The AI quota has been reached. Wait a minute and try again.'
-  if (/app.?check/i.test(msg)) return 'App Check blocked the request. Check the App Check settings for AI Logic.'
+  if (/not found|404|is not supported/i.test(msg) && /model/i.test(msg)) return 'The Gemini model is not available for this project. Contact the developer to update the model name.'
+  if (/PERMISSION_DENIED|403/i.test(msg)) return 'Google refused the request (permission denied). Check that AI Logic is set up for this project and that the site’s API key allows the Firebase AI Logic API.'
   if (/network|fetch/i.test(msg)) return 'No connection to the AI service. Check your internet and try again.'
   return msg || 'The file could not be processed.'
 }
