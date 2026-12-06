@@ -11,7 +11,16 @@
 import { getAI, getGenerativeModel, GoogleAIBackend, Schema } from 'firebase/ai'
 import { app } from '../firebase'
 
-const MODEL = 'gemini-2.5-flash'
+// Gemini model names change as Google retires versions. These are tried in
+// order; the first one Google accepts is remembered in this browser.
+// All are available on the Spark (no-cost) plan through the Gemini
+// Developer API. Legacy 1.x/2.x models are shut down.
+//  - gemini-3.8-flash: accurate, versatile; best for reading mark sheets
+//  - gemini-4-hydrogen: recommended flagship efficiency model
+//  - gemini-flash-latest: alias that always points at the current Flash model
+//  - gemini-3.5-flash-lite: fastest, last resort
+const MODELS = ['gemini-3.8-flash', 'gemini-4-hydrogen', 'gemini-flash-latest', 'gemini-3.5-flash-lite']
+const MODEL_KEY = 'enota.geminiModel'
 const MAX_BYTES = 15 * 1024 * 1024 // stay under the inline-data limit
 
 export const ACCEPTED = '.pdf,.png,.jpg,.jpeg,.webp,.docx,.xlsx,.xls,.csv'
@@ -42,18 +51,41 @@ const schema = Schema.object({
   },
 })
 
-let model
-function getModel() {
-  if (!model) {
+const models = {}
+let ai
+function getModel(name) {
+  if (!models[name]) {
     // App Check tokens are attached automatically; limited-use tokens add
     // replay protection for Gemini calls.
-    const ai = getAI(app, { backend: new GoogleAIBackend(), useLimitedUseAppCheckTokens: true })
-    model = getGenerativeModel(ai, {
-      model: MODEL,
+    ai = ai || getAI(app, { backend: new GoogleAIBackend(), useLimitedUseAppCheckTokens: true })
+    models[name] = getGenerativeModel(ai, {
+      model: name,
       generationConfig: { responseMimeType: 'application/json', responseSchema: schema, temperature: 0 },
     })
   }
-  return model
+  return models[name]
+}
+
+const isModelMissing = err => /NOT_FOUND|404|not found|is not supported/i.test(String(err?.message || ''))
+
+/** Generate with the first model name Google accepts. */
+async function generate(request) {
+  let remembered = ''
+  try { remembered = localStorage.getItem(MODEL_KEY) || '' } catch { /* storage blocked */ }
+  const order = [...new Set([remembered, ...MODELS].filter(Boolean))]
+  let lastErr
+  for (const name of order) {
+    try {
+      const result = await getModel(name).generateContent(request)
+      try { localStorage.setItem(MODEL_KEY, name) } catch { /* ignore */ }
+      return result
+    } catch (err) {
+      lastErr = err
+      if (!isModelMissing(err)) throw err // App Check, quota, etc.: stop here
+      if (name === remembered) { try { localStorage.removeItem(MODEL_KEY) } catch { /* ignore */ } }
+    }
+  }
+  throw lastErr
 }
 
 const ext = name => (name.split('.').pop() || '').toLowerCase()
@@ -111,7 +143,7 @@ export async function extractMarks(file, { faculty, knownCourses = [], modules =
     note ? `Extra instructions from the admin: ${note}` : '',
   ].filter(Boolean).join('\n')
 
-  const result = await getModel().generateContent([{ text: prompt }, ...parts])
+  const result = await generate([{ text: prompt }, ...parts])
   let data
   try {
     data = JSON.parse(result.response.text())
