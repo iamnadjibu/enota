@@ -27,11 +27,14 @@ export default function UniversityManager() {
   const [required, setRequired] = useState([])
   const [extraModule, setExtraModule] = useState('')
   const [courses, setCourses] = useState([])
+  // Shared modules (tagged to 2+ faculties, e.g. Final Project): yes/no per course id.
+  const [sharedAnswers, setSharedAnswers] = useState({})
+  const sharedCourses = useMemo(() => courses.filter(c => asList(c.tags || c.faculties).length >= 2), [courses])
 
   // Course catalogue, to pick each faculty's required modules from.
   useEffect(() => {
     if (!isSuperAdmin) return
-    return onSnapshot(collection(db, 'courses'), s => setCourses(s.docs.map(d => d.data())), () => {})
+    return onSnapshot(collection(db, 'courses'), s => setCourses(s.docs.map(d => ({ id: d.id, ...d.data() }))), () => {})
   }, [isSuperAdmin])
   const [saving, setSaving] = useState(false)
   const [syncing, setSyncing] = useState(false)
@@ -46,6 +49,8 @@ export default function UniversityManager() {
     setName(item?.name || '')
     setParent(item?.parent ?? parentName)
     setRequired(item?.requiredModules || [])
+    // Existing faculty: pre-fill from the course tags; new faculty: must answer.
+    setSharedAnswers(item ? Object.fromEntries(sharedCourses.map(c => [c.id, asList(c.tags || c.faculties).includes(item.name) ? 'yes' : 'no'])) : {})
     setExtraModule('')
   }
 
@@ -57,6 +62,10 @@ export default function UniversityManager() {
     const list = col === 'faculties' ? faculties : institutions
     if (list.some(x => x.name.toUpperCase() === n && x.id !== modal.item?.id)) return toast.error(`“${n}” already exists.`)
     if (col === 'faculties' && parent === n) return toast.error('A faculty cannot include itself.')
+    if (col === 'faculties') {
+      const unanswered = sharedCourses.filter(c => !sharedAnswers[c.id])
+      if (unanswered.length) return toast.error(`Answer whether ${n} will have ${unanswered.map(c => c.title).join(', ')}.`)
+    }
     setSaving(true)
     try {
       const data = col === 'faculties' ? { name: n, parent: parent || '', requiredModules: [...new Set(required.map(m => m.trim().toUpperCase()).filter(Boolean))] } : { name: n }
@@ -65,6 +74,23 @@ export default function UniversityManager() {
         if (modal.item.name !== n) toast.info('Renamed. Records that used the old name keep it — update them or re-sync links if needed.', { duration: 8000 })
       } else {
         await addDoc(collection(db, col), { ...data, createdAt: serverTimestamp() })
+      }
+      // Add or remove this faculty on each shared module.
+      if (col === 'faculties' && sharedCourses.length) {
+        const oldName = modal.item?.name || n
+        const batch = writeBatch(db)
+        let changes = 0
+        for (const c of sharedCourses) {
+          const tags = asList(c.tags || c.faculties).filter(t => t !== oldName && t !== n)
+          if (sharedAnswers[c.id] === 'yes') tags.push(n)
+          const before = asList(c.tags || c.faculties)
+          if (tags.length === before.length && tags.every(t => before.includes(t))) continue
+          const scope = new Set(tags)
+          tags.forEach(t => { const pa = (t === n ? parent : faculties.find(f => f.name === t)?.parent); if (pa) scope.add(pa) })
+          batch.update(doc(db, 'courses', c.id), { tags, faculties: [...scope], faculty: tags[0] || 'N/A' })
+          changes++
+        }
+        if (changes) await batch.commit()
       }
       toast.success(`${modal.kind === 'institution' ? 'Institution' : 'Faculty'} “${n}” saved.`)
       setModal(null)
@@ -214,6 +240,25 @@ export default function UniversityManager() {
             <SelectField label="Also taught to a combined faculty" value={parent} onChange={e => setParent(e.target.value)}
               options={[{ value: '', label: '— None —' }, ...tops.filter(t => t.id !== modal?.item?.id).map(t => t.name)]}
               hint={modal?.item && departmentsOf(faculties, modal.item.name).length ? 'This is a combined faculty (it includes others), so it should not be included in another one.' : 'Example: Filmmaking and Video Production → Multimedia Production.'} />
+          )}
+          {modal?.kind !== 'institution' && sharedCourses.length > 0 && (
+            <fieldset className="space-y-3">
+              <legend className="field-label">Shared modules</legend>
+              <p className="text-sm text-subtle -mt-1">These modules are taught in several faculties. Will {name.trim().toUpperCase() || 'this faculty'} have them?</p>
+              {sharedCourses.map(c => (
+                <div key={c.id} className="flex flex-col sm:flex-row sm:items-center gap-2">
+                  <span className="text-sm font-semibold sm:w-56">{c.title}</span>
+                  <div role="radiogroup" aria-label={`Will this faculty have ${c.title}?`} className="flex gap-2">
+                    {[['yes', 'Yes'], ['no', 'No']].map(([v, l]) => (
+                      <button key={v} type="button" role="radio" aria-checked={sharedAnswers[c.id] === v}
+                        onClick={() => setSharedAnswers(a => ({ ...a, [c.id]: v }))}
+                        className={`px-4 py-2 rounded-xl border text-sm ${sharedAnswers[c.id] === v ? 'border-accent bg-accent/15 text-ink' : 'border-white/15 text-muted hover:border-accent/50'}`}>{l}</button>
+                    ))}
+                  </div>
+                  {!sharedAnswers[c.id] && <span className="text-xs text-amber-300">Answer required</span>}
+                </div>
+              ))}
+            </fieldset>
           )}
           {modal?.kind !== 'institution' && (() => {
             const fname = name.trim().toUpperCase()

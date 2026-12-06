@@ -25,6 +25,7 @@ const schema = Schema.object({
           lastName: Schema.string({ description: 'Family name, as written' }),
           regNumber: Schema.string({ description: 'Registration number, e.g. KSP0101998. Empty string if missing.' }),
           gender: Schema.string({ description: 'Male, Female, or empty string if not stated' }),
+          faculty: Schema.string({ description: "The trainee's faculty/programme exactly as written in the sheet's faculty column. Empty string if the sheet has no faculty for this trainee." }),
           marks: Schema.array({
             items: Schema.object({
               properties: {
@@ -34,7 +35,7 @@ const schema = Schema.object({
             }),
           }),
         },
-        optionalProperties: ['gender'],
+        optionalProperties: ['gender', 'faculty'],
       }),
     }),
     warnings: Schema.array({ items: Schema.string(), description: 'Anything unclear: unreadable cells, scores not out of 100, merged names, etc.' }),
@@ -92,12 +93,15 @@ export async function fileToParts(file) {
 /**
  * @returns {Promise<{students: object[], warnings: string[]}>}
  */
-export async function extractMarks(file, { faculty, knownCourses = [], note = '' } = {}) {
+export async function extractMarks(file, { faculty, knownCourses = [], modules = [], note = '' } = {}) {
   const parts = await fileToParts(file)
   const prompt = [
     'You extract trainee marks from academic mark sheets for eNOTA Portal (Rwanda).',
     `The sheet belongs to the faculty: ${faculty || 'unknown'}.`,
-    knownCourses.length ? `Courses already used in this faculty (prefer these exact names when they match): ${knownCourses.join(', ')}.` : '',
+    modules.length
+      ? `Extract ONLY these modules, using exactly these names: ${modules.join(', ')}. Ignore every other column or module in the sheet.`
+      : knownCourses.length ? `Courses already used in this faculty (prefer these exact names when they match): ${knownCourses.join(', ')}.` : '',
+    "- If the sheet has a faculty/programme/department column, copy each trainee's value into `faculty`; otherwise leave it empty. Never guess a faculty.",
     'Rules:',
     '- Return one entry per trainee. Keep names exactly as written; put the family name in lastName when it is clear, otherwise split on the last word.',
     '- Registration numbers look like KSP0101998; return them in UPPER CASE without spaces. Use an empty string if a row has none.',
@@ -115,6 +119,7 @@ export async function extractMarks(file, { faculty, knownCourses = [], note = ''
     throw new Error('The AI response could not be read. Try again, or try a clearer file.')
   }
   const warnings = [...(data.warnings || [])]
+  const wanted = new Set(modules.map(m => m.toUpperCase()))
   const students = (data.students || []).map(s => {
     const firstName = (s.firstName || '').trim()
     const lastName = (s.lastName || '').trim()
@@ -122,6 +127,11 @@ export async function extractMarks(file, { faculty, knownCourses = [], note = ''
     for (const m of s.marks || []) {
       const course = (m.course || '').trim().toUpperCase()
       if (!course) continue
+      // Only the modules the admin selected are imported.
+      if (wanted.size && !wanted.has(course)) {
+        warnings.push(`${course} is not one of the selected modules and was ignored.`)
+        continue
+      }
       const score = toNumber(m.score)
       // A missing score must stay empty for the admin to fill in, never become 0.
       if (score === null) {
@@ -135,10 +145,11 @@ export async function extractMarks(file, { faculty, knownCourses = [], note = ''
       lastName,
       regNumber: (s.regNumber || '').replace(/\s+/g, '').toUpperCase(),
       gender: /^f/i.test(s.gender || '') ? 'Female' : /^m/i.test(s.gender || '') ? 'Male' : '',
+      sheetFaculty: (s.faculty || '').trim(),
       marks,
     }
   })
-  return { students, warnings }
+  return { students, warnings: [...new Set(warnings)] }
 }
 
 /** A finite number from an AI value, or null (null, '', 'abs' and NaN are not scores). */

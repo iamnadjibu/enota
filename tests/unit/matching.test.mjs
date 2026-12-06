@@ -133,3 +133,48 @@ test('new trainee: chosen faculty receives all modules in one record', () => {
   const m = mergeWrite(writes[0], { rowMarks: { FILMMAKING: 70, 'PHOTOGRAPHY BASICS': 60 } })
   assert.deepEqual(m.sections, { FILMMAKING: FVP, 'PHOTOGRAPHY BASICS': PGD })
 })
+
+// ---- shared modules (e.g. Final Project) ----
+import { resolveModuleFaculty, matchFacultyName } from '../../shared/lib/matching.js'
+
+const shared = [
+  { title: 'FINAL PROJECT', tags: [MM, FVP, PGD, 'AI FILMMAKING'] },
+  { title: 'FILMMAKING', tags: [FVP] },
+]
+const twoFac = buildTraineeIndex([
+  { id: 'x1', regNumber: 'KSP050', firstName: 'Ann', lastName: 'Two', faculty: FVP, marks: {} },
+  { id: 'x2', regNumber: 'KSP050', firstName: 'Ann', lastName: 'Two', faculty: 'AI FILMMAKING', marks: {} },
+]).byReg.get('KSP050')
+
+test('sheet faculty names are matched to known faculties', () => {
+  assert.equal(matchFacultyName('Filmmaking & Video Production', faculties), FVP)
+  assert.equal(matchFacultyName('multimedia prod.', faculties), MM)
+  assert.equal(matchFacultyName('Cooking', faculties), '')
+})
+
+test('shared module goes to the Multimedia record for a Multimedia trainee', () => {
+  const r = resolveModuleFaculty({ course: 'FINAL PROJECT', catalog: shared, trainee: index.byReg.get('KSP001'), allMode: true })
+  assert.deepEqual([r.faculty, r.ambiguous], [MM, false])
+})
+
+test('shared module for a trainee in two unrelated faculties: ask, unless the row says which', () => {
+  const r = resolveModuleFaculty({ course: 'FINAL PROJECT', catalog: shared, trainee: twoFac, allMode: true })
+  assert.equal(r.ambiguous, true)
+  assert.deepEqual(r.options.sort(), ['AI FILMMAKING', FVP])
+  assert.equal(resolveModuleFaculty({ course: 'FINAL PROJECT', catalog: shared, trainee: twoFac, allMode: true, rowFaculty: 'AI FILMMAKING' }).faculty, 'AI FILMMAKING')
+})
+
+test('shared module for a new trainee without a faculty column: ask', () => {
+  assert.equal(resolveModuleFaculty({ course: 'FINAL PROJECT', catalog: shared, trainee: null, allMode: true }).ambiguous, true)
+})
+
+test('single-faculty modules keep their faculty; one-faculty mode uses the selection', () => {
+  assert.equal(resolveModuleFaculty({ course: 'FILMMAKING', catalog: shared, trainee: null, allMode: true }).faculty, FVP)
+  assert.equal(resolveModuleFaculty({ course: 'FINAL PROJECT', catalog: shared, trainee: null, allMode: false, selectedFaculty: PGD }).faculty, PGD)
+})
+
+test('shared module on a Multimedia record stays under the Multimedia heading', () => {
+  const m = mergeMarks({ rowMarks: { 'FINAL PROJECT': 85 }, courses: ['FINAL PROJECT'], target: records[0], sheetFaculty: MM, recordFaculty: MM,
+    catalog: [{ title: 'FINAL PROJECT', tags: [MM, FVP, PGD] }] })
+  assert.equal(m.sections['FINAL PROJECT'], undefined)
+})

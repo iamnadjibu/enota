@@ -13,7 +13,8 @@ import { useFaculties, useInstitutions } from '@shared/lib/useCatalog'
 import { visibleScope, asList, recordScope } from '@shared/lib/faculties'
 import { buildMarkRecord, calculateGrade, toScore, summarise } from '@shared/lib/grading'
 import { extractMarks, aiErrorMessage, ACCEPTED } from '../../lib/aiImport'
-import { buildTraineeIndex, analyseRow, scoreConflicts, normReg, planRow, mergeWrite, courseFaculty, proposeRecordFaculty, SEPARATE } from '@shared/lib/matching'
+import { buildTraineeIndex, analyseRow, scoreConflicts, normReg, planRow, mergeWrite, courseFaculty, courseTags, proposeRecordFaculty, resolveModuleFaculty, matchFacultyName, SEPARATE } from '@shared/lib/matching'
+import { ChipSelect } from '@shared/ui/forms'
 import { PageHeader } from '../../components/ui'
 
 const STEPS = ['Reading the file', 'Finding trainees and courses', 'Checking scores']
@@ -47,6 +48,8 @@ export default function MarksImport() {
   // new records per row.
   const [colFaculty, setColFaculty] = useState({})
   const [newFaculty, setNewFaculty] = useState({})
+  // Modules the admin says are in the file (only these are extracted).
+  const [modules, setModules] = useState([])
   const [result, setResult] = useState(null)
 
   const scope = useMemo(
@@ -63,7 +66,13 @@ export default function MarksImport() {
     return onSnapshot(q,
       s => setCatalog(s.docs.map(d => ({ id: d.id, ...d.data() }))), () => {})
   }, [faculty])
-  const knownCourses = useMemo(() => [...new Set(catalog.map(c => c.title).filter(Boolean))], [catalog])
+  const knownCourses = useMemo(() => [...new Set(catalog.map(c => (c.title || '').toUpperCase()).filter(Boolean))].sort(), [catalog])
+  // Modules offered for selection: those tagged to the chosen faculty (or all).
+  const moduleOptions = useMemo(() => knownCourses.map(t => {
+    const n = courseTags(catalog, t).length
+    return { value: t, label: n > 1 ? `${t} (shared by ${n} faculties)` : t }
+  }), [knownCourses, catalog])
+  useEffect(() => { setModules([]) }, [faculty])
 
   // Every marks record: the import compares each row with ALL trainees,
   // not only those already in the chosen faculty.
@@ -82,20 +91,29 @@ export default function MarksImport() {
   const runExtraction = async () => {
     if (!file) return setError('Choose a file first.')
     if (!faculty) return setError('Choose the faculty this sheet belongs to.')
+    if (!modules.length) return setError('Choose the module(s) whose marks are in this file.')
     setError(''); setPhase('extracting'); setStep(0)
     const timer = setInterval(() => setStep(s => Math.min(s + 1, STEPS.length - 1)), 2500)
     try {
-      const { students, warnings: w } = await extractMarks(file, { faculty: faculty === ALL ? 'several faculties (match each module to the known course names)' : faculty, knownCourses, note })
+      let { students, warnings: w } = await extractMarks(file, { faculty: faculty === ALL ? 'several faculties' : faculty, knownCourses, modules, note })
       if (!students.length) throw new Error('No trainees were found in this file.')
-      const allCourses = [...new Set(students.flatMap(s => Object.keys(s.marks)))]
+      const found = new Set(students.flatMap(s => Object.keys(s.marks)))
+      const allCourses = modules.filter(m => found.has(m))
       setCourses(allCourses)
       // Gender stays empty when the sheet does not state it; never guess.
-      setRows(students.map((s, i) => ({ ...s, key: i, include: true, gender: s.gender || '' })))
+      // The sheet's faculty column (if any) is matched to a known faculty.
+      const unmatched = new Set()
+      setRows(students.map((s, i) => {
+        const rowFaculty = faculty === ALL ? matchFacultyName(s.sheetFaculty, faculties) : ''
+        if (s.sheetFaculty && faculty === ALL && !rowFaculty) unmatched.add(s.sheetFaculty)
+        return { ...s, key: i, include: true, gender: s.gender || '', rowFaculty }
+      }))
+      if (unmatched.size) w = [...w, `Faculty names not recognised: ${[...unmatched].join(', ')}. Choose the faculty on those rows.`]
       setIdentity({}); setChoices({}); setNewFaculty({})
       setColFaculty(Object.fromEntries(allCourses.map(c => [c, courseFaculty(catalog, c)])))
       setWarnings(w)
       setPhase('review')
-      toast.success(`Found ${students.length} trainees and ${allCourses.length} courses. Review before saving.`)
+      toast.success(`Found ${students.length} trainee${students.length === 1 ? '' : 's'} and ${allCourses.length} module${allCourses.length === 1 ? '' : 's'}. Review before saving.`)
     } catch (err) {
       console.error(err)
       setError(aiErrorMessage(err))
@@ -149,23 +167,33 @@ export default function MarksImport() {
     }
     const reg = trainee ? trainee.reg : normReg(r.regNumber)
     // Which faculty teaches each module, and where each group of modules goes.
-    const facultyOf = c => (faculty === ALL ? colFaculty[c] || '' : faculty)
-    const groupFaculties = [...new Set(courses.filter(c => r.marks[c] !== undefined && r.marks[c] !== '').map(facultyOf))]
-    const proposed = proposeRecordFaculty(groupFaculties, faculties)
+    const scored = courses.filter(c => r.marks[c] !== undefined && r.marks[c] !== '')
+    const routes = Object.fromEntries(scored.map(c => [c, resolveModuleFaculty({
+      course: c, catalog, trainee, rowFaculty: r.rowFaculty, selectedFaculty: faculty,
+      allMode: faculty === ALL, columnFaculty: colFaculty[c],
+    })]))
+    const facultyOf = c => routes[c]?.faculty || ''
+    const facultyOptions = [...new Set(Object.values(routes).filter(x => x.ambiguous).flatMap(x => x.options))]
+    const needsFaculty = Object.values(routes).some(x => x.ambiguous && x.options.length)
+    const groupFaculties = [...new Set(scored.map(facultyOf))]
+    const proposed = r.rowFaculty || proposeRecordFaculty(groupFaculties, faculties)
     const chosenNew = newFaculty[r.key] ?? (proposed || SEPARATE)
     const writes = planRow({ rowMarks: r.marks, courses, trainee, faculties, facultyOf, newRecordFaculty: chosenNew })
     const target = writes.find(w => w.target)?.target || null
     const conflicts = writes.flatMap(w => (w.target ? scoreConflicts(r.marks, w.target, w.groups.flatMap(g => g.courses)).map(c => ({ ...c, faculty: w.target.faculty })) : []))
     const unresolved = conflicts.filter(c => !choices[r.key]?.[c.course])
-    return { analysis: a, decision, trainee, target, writes, groupFaculties, proposed, chosenNew, reg, conflicts, unresolved, needsDecision, blocker }
+    return { analysis: a, decision, trainee, target, writes, groupFaculties, proposed, chosenNew, needsFaculty, facultyOptions, reg, conflicts, unresolved, needsDecision, blocker }
   }
   const resolved = new Map(rows.map(r => [r.key, resolve(r)]))
 
-  // Reg numbers used by more than one ticked row would create duplicate records.
-  const regCounts = new Map()
+  // Two ticked rows writing to the same record (same trainee, same faculty)
+  // would overwrite each other. The same trainee may appear twice when the
+  // rows belong to different faculties (e.g. two Final Projects).
+  const writeKey = (x, w) => (w.target ? `t:${w.target.id}` : `n:${x.reg}:${w.recordFaculty}`)
+  const keyCounts = new Map()
   rows.forEach(r => {
-    const reg = resolved.get(r.key)?.reg
-    if (r.include && reg) regCounts.set(reg, (regCounts.get(reg) || 0) + 1)
+    const x = resolved.get(r.key)
+    if (r.include && x?.reg) x.writes.forEach(w => keyCounts.set(writeKey(x, w), (keyCounts.get(writeKey(x, w)) || 0) + 1))
   })
 
   const problems = r => {
@@ -173,11 +201,12 @@ export default function MarksImport() {
     const x = resolved.get(r.key)
     if (!r.firstName || !r.lastName) p.push('Name missing')
     if (!x.reg) p.push('Reg number missing')
-    else if (regCounts.get(x.reg) > 1) p.push('Duplicate reg number')
+    else if (x.writes.some(w => keyCounts.get(writeKey(x, w)) > 1)) p.push('Same trainee and faculty twice')
     if (x.needsDecision) p.push('Confirm who this is')
     if (x.blocker) p.push(x.blocker)
     if (x.unresolved.length) p.push(`Choose official score (${x.unresolved.length})`)
-    if (faculty === ALL && x.groupFaculties.includes('')) p.push('Choose the faculty of each module')
+    if (x.needsFaculty) p.push('Choose which faculty this mark is for')
+    else if (faculty === ALL && x.groupFaculties.includes('')) p.push('Choose the faculty of each module')
     const scored = courses.filter(c => r.marks[c] !== undefined && r.marks[c] !== '')
     if (!scored.length) p.push('No scores')
     if (scored.some(c => toScore(r.marks[c]) === null || Number(r.marks[c]) > 100 || Number(r.marks[c]) < 0)) p.push('Score out of range')
@@ -257,7 +286,7 @@ export default function MarksImport() {
     }
   }
 
-  const reset = () => { setFile(null); setRows([]); setCourses([]); setWarnings([]); setResult(null); setPhase('upload'); setNote(''); setIdentity({}); setChoices({}) }
+  const reset = () => { setFile(null); setRows([]); setCourses([]); setWarnings([]); setResult(null); setPhase('upload'); setNote(''); setIdentity({}); setChoices({}); setNewFaculty({}) }
 
   return (
     <div className="space-y-8">
@@ -316,6 +345,9 @@ export default function MarksImport() {
                   ...(scope.length ? scope : [{ value: '', label: 'No faculties assigned' }]),
                 ]}
                 value={faculty} onChange={e => setFaculty(e.target.value)} hint={faculty === ALL ? 'Each module is matched to the faculty that teaches it (from your course list); each trainee’s marks go to their right record.' : `Each row is compared with the ${index.trainees.length} trainees already saved, in every faculty.`} />
+              <ChipSelect label="Modules in this file" options={moduleOptions} value={modules} onChange={setModules}
+                emptyText={faculty ? 'No modules are tagged to this faculty yet (Admin → Materials).' : 'Choose a faculty first.'}
+                hint="Tick every module whose marks are in the file. Only these are read." />
               <SelectField label="Institution" options={institutions.length ? institutions.map(i => i.name) : ['NAD CLASS']}
                 value={institution} onChange={e => setInstitution(e.target.value)} />
               <div>
@@ -324,7 +356,7 @@ export default function MarksImport() {
                   value={note} onChange={e => setNote(e.target.value)} />
               </div>
               {error && <Alert>{error}</Alert>}
-              <button onClick={runExtraction} disabled={phase === 'extracting' || !file} className="btn-primary w-full py-3.5">
+              <button onClick={runExtraction} disabled={phase === 'extracting' || !file || !modules.length} className="btn-primary w-full py-3.5">
                 <Sparkles size={18} /> {phase === 'extracting' ? 'Extracting…' : 'Extract marks'}
               </button>
               <p className="text-xs text-subtle leading-relaxed">The file is sent to Google Gemini through Firebase only to read the marks. Nothing is saved until you press <em>Save records</em>.</p>
@@ -444,6 +476,7 @@ export default function MarksImport() {
                       <th scope="col" className="p-3 min-w-[140px]">Last name</th>
                       <th scope="col" className="p-3 min-w-[140px]">Reg number</th>
                       <th scope="col" className="p-3">Gender</th>
+                      {faculty === ALL && <th scope="col" className="p-3 min-w-[190px]">Faculty</th>}
                       {courses.map(c => (
                         <th scope="col" key={c} className="p-3 min-w-[120px]">
                           <div className="flex items-center gap-1">
@@ -505,6 +538,17 @@ export default function MarksImport() {
                               <option className="bg-surface" value="">—</option><option className="bg-surface">Male</option><option className="bg-surface">Female</option>
                             </select>
                           </td>
+                          {faculty === ALL && (
+                            <td className="p-3">
+                              <select aria-label={`Faculty of ${r.firstName} ${r.lastName}`} value={r.rowFaculty || ''}
+                                onChange={e => update(r.key, { rowFaculty: e.target.value })}
+                                className={`${cell} ${x.needsFaculty ? 'border-amber-400 text-amber-200' : ''}`}>
+                                <option value="" className="bg-surface">{x.needsFaculty ? 'Choose faculty…' : 'From their records'}</option>
+                                {(x.needsFaculty && x.facultyOptions.length ? x.facultyOptions : faculties.map(f => f.name)).map(n => <option key={n} value={n} className="bg-surface">{n}</option>)}
+                              </select>
+                              {r.sheetFaculty && <p className="text-xs text-subtle mt-1">Sheet: {r.sheetFaculty}</p>}
+                            </td>
+                          )}
                           {courses.map(c => {
                             const v = r.marks[c]
                             const bad = v !== undefined && v !== '' && (toScore(v) === null || Number(v) > 100 || Number(v) < 0)

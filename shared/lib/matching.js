@@ -128,8 +128,11 @@ export function scoreConflicts(rowMarks, target, courses) {
 export function sectionFromCatalog(catalog, course, recordFaculty) {
   const c = catalog.find(x => (x.title || '').toUpperCase() === course)
   if (!c) return ''
-  const tags = [].concat(c.tags || c.faculties || c.faculty || []).filter(t => t && t !== recordFaculty)
-  return tags[0] || ''
+  const all = [].concat(c.tags || c.faculties || c.faculty || []).filter(Boolean)
+  // A module the record's own faculty also teaches (e.g. a shared Final
+  // Project) stays under the record's own heading.
+  if (recordFaculty && all.includes(recordFaculty)) return ''
+  return all[0] || ''
 }
 
 /**
@@ -222,4 +225,56 @@ export function mergeWrite(write, { rowMarks, choices = {}, catalog = [] }) {
     state = { ...state, marks, sections }
   }
   return { marks: state.marks, sections: state.sections }
+}
+
+/** Faculties a course is tagged to (what the admin chose). */
+export function courseTags(catalog, course) {
+  const c = catalog.find(x => (x.title || '').toUpperCase() === (course || '').toUpperCase())
+  if (!c) return []
+  return [...new Set([].concat(c.tags && c.tags.length ? c.tags : (c.faculties || c.faculty || [])).filter(Boolean))]
+}
+
+const facWords = s => normName(String(s).replace(/&/g, ' AND ')).split(' ').filter(w => w && w !== 'AND' && w !== 'OF' && w !== 'THE')
+
+/**
+ * Match a faculty written in a sheet ("Filmmaking & Video Prod.") to a known
+ * faculty name. Returns '' when nothing matches clearly.
+ */
+export function matchFacultyName(text, faculties) {
+  if (!text || !text.trim()) return ''
+  const exact = faculties.find(f => normName(f.name) === normName(text))
+  if (exact) return exact.name
+  const words = facWords(text)
+  let best = '', bestScore = 0
+  for (const f of faculties) {
+    const fw = facWords(f.name)
+    const hits = words.filter(w => fw.some(x => x === w || (w.length >= 4 && x.startsWith(w.replace(/\.$/, '')))))
+    const score = hits.length / Math.max(words.length, 1)
+    if (score > bestScore) { bestScore = score; best = f.name }
+  }
+  return bestScore >= 0.6 ? best : ''
+}
+
+/**
+ * Which faculty a module's mark belongs to, for one row.
+ *  - one-faculty mode: the selected faculty;
+ *  - the row's faculty (from the sheet's faculty column or chosen by the
+ *    admin) when given;
+ *  - a module tagged to one faculty: that faculty;
+ *  - a shared module (e.g. Final Project, tagged to every faculty): the
+ *    trainee's own record for it. A Multimedia trainee's single record
+ *    receives it. A trainee with records in two unrelated faculties, or a
+ *    new trainee, is ambiguous → the admin must choose.
+ * @returns {{ faculty: string, ambiguous: boolean, options: string[] }}
+ */
+export function resolveModuleFaculty({ course, catalog, trainee, rowFaculty, selectedFaculty, allMode, columnFaculty }) {
+  if (!allMode) return { faculty: selectedFaculty, ambiguous: false, options: [] }
+  if (rowFaculty) return { faculty: rowFaculty, ambiguous: false, options: [] }
+  const tags = courseTags(catalog, course)
+  if (!tags.length) return { faculty: columnFaculty || '', ambiguous: !columnFaculty, options: [] }
+  if (tags.length === 1) return { faculty: tags[0], ambiguous: false, options: [] }
+  // Shared module: use the trainee's own record(s) in those faculties.
+  const mine = trainee ? [...new Set(trainee.records.map(r => r.faculty).filter(f => tags.includes(f)))] : []
+  if (mine.length === 1) return { faculty: mine[0], ambiguous: false, options: [] }
+  return { faculty: '', ambiguous: true, options: mine.length ? mine : tags }
 }
