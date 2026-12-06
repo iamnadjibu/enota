@@ -17,7 +17,7 @@ const NAV = [
   { name: 'Import marks (AI)', path: '/marks/import', icon: Sparkles },
   { name: 'Materials', path: '/materials', icon: BookOpen },
   { name: 'Admins', path: '/admins', icon: ShieldCheck, superOnly: true },
-  { name: 'Faculties & departments', path: '/university', icon: School, superOnly: true },
+  { name: 'Faculties', path: '/university', icon: School, superOnly: true },
   { name: 'Navigation', path: '/navigation', icon: Globe, superOnly: true },
   { name: 'Site content', path: '/content', icon: Settings, superOnly: true },
 ]

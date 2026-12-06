@@ -158,10 +158,10 @@ export default function Materials() {
                       onChange={e => setCourseSearch(e.target.value)} className="field-input pl-11 py-2.5" />
                   </div>
                   {groups.length > 1 && (
-                    <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by department">
+                    <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by faculty">
                       {['All', ...groups.map(([k]) => k)].map(k => (
                         <button key={k} onClick={() => setDeptFilter(k)} aria-pressed={deptFilter === k}
-                          className={`chip text-xs ${deptFilter === k ? 'chip-on' : 'chip-off'}`}>{k === 'All' ? 'All departments' : k}</button>
+                          className={`chip text-xs ${deptFilter === k ? 'chip-on' : 'chip-off'}`}>{k === 'All' ? 'All faculties' : k}</button>
                       ))}
                     </div>
                   )}

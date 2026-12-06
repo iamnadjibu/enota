@@ -103,7 +103,7 @@ export default function TraineeManager() {
   return (
     <div className="space-y-8">
       <PageHeader title="Trainee" accent="Manager"
-        subtitle={isSuperAdmin ? 'Every trainee registered on eNOTA Portal.' : 'Trainees in your faculties and departments.'}>
+        subtitle={isSuperAdmin ? 'Every trainee registered on eNOTA Portal.' : 'Trainees in your faculties, including combined-faculty trainees who take your modules.'}>
         <button onClick={exportCsv} disabled={!filtered.length} className="btn-outline"><Download size={16} /> Export CSV</button>
       </PageHeader>
 

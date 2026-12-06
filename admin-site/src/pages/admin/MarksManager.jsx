@@ -12,7 +12,8 @@ import { useAuth } from '../../context/AuthContext'
 import { useToast, useConfirm } from '@shared/ui/feedback'
 import { TextField, SelectField } from '@shared/ui/forms'
 import { useFaculties, useInstitutions } from '@shared/lib/useCatalog'
-import { expandScope, visibleScope, asList } from '@shared/lib/faculties'
+import { visibleScope, asList, recordScope } from '@shared/lib/faculties'
+import { sectionFromCatalog } from '@shared/lib/matching'
 import { calculateGrade, buildMarkRecord, toScore } from '@shared/lib/grading'
 import { toCSV, downloadCSV } from '@shared/lib/csv'
 import { PageHeader, EmptyState, TableSkeleton, Pagination, usePagination, Modal } from '../../components/ui'
@@ -40,7 +41,8 @@ export default function MarksManager() {
   const [selected, setSelected] = useState(null)
   const [form, setForm] = useState(EMPTY)
   const [chosenCourses, setChosenCourses] = useState([])
-  const [availableCourses, setAvailableCourses] = useState([])
+  const [catalog, setCatalog] = useState([])
+  const availableCourses = useMemo(() => [...new Set(catalog.map(c => c.title).filter(Boolean))].sort(), [catalog])
   const [newCourse, setNewCourse] = useState('')
   const [saving, setSaving] = useState(false)
   const [busyReg, setBusyReg] = useState(null)
@@ -62,10 +64,10 @@ export default function MarksManager() {
 
   // Courses for the faculty chosen in the form.
   useEffect(() => {
-    if (!form.faculty) { setAvailableCourses([]); return }
+    if (!form.faculty) { setCatalog([]); return }
     return onSnapshot(query(collection(db, 'courses'), where('faculties', 'array-contains', form.faculty)),
-      snap => setAvailableCourses([...new Set(snap.docs.map(d => d.data().title).filter(Boolean))].sort()),
-      () => setAvailableCourses([]))
+      snap => setCatalog(snap.docs.map(d => ({ id: d.id, ...d.data() }))),
+      () => setCatalog([]))
   }, [form.faculty])
 
   const inScope = m => isSuperAdmin || asList(m.faculties || m.faculty).some(f => myScope.includes(f))
@@ -134,7 +136,17 @@ export default function MarksManager() {
     setSaving(true)
     const data = {
       firstName: form.firstName.trim(), lastName: form.lastName.trim(), regNumber: reg,
-      faculty: form.faculty, faculties: expandScope(faculties, [form.faculty]),
+      faculty: form.faculty,
+      // Modules of a combined faculty (e.g. Multimedia) remember which
+      // included faculty taught them, for the grouped transcript.
+      ...(() => {
+        const sections = {}
+        chosenCourses.forEach(c => {
+          const sec = selected?.sections?.[c] || sectionFromCatalog(catalog, c, form.faculty)
+          if (sec) sections[c] = sec
+        })
+        return { sections, faculties: recordScope(faculties, form.faculty, Object.values(sections)) }
+      })(),
       institution: form.institution, gender: form.gender,
       ...buildMarkRecord(form, chosenCourses),
       updatedAt: new Date().toISOString(),
@@ -326,7 +338,7 @@ export default function MarksManager() {
             <TextField label="Last name" required value={form.lastName} onChange={e => setForm({ ...form, lastName: e.target.value })} />
             <TextField label="Registration number" required placeholder="KSP0101XXX" inputClassName="uppercase font-mono"
               value={form.regNumber} onChange={e => setForm({ ...form, regNumber: e.target.value.toUpperCase() })} />
-            <SelectField label="Faculty or department" required
+            <SelectField label="Faculty" required
               options={myScope.length ? myScope : [{ value: '', label: 'No faculties assigned' }]}
               value={form.faculty} onChange={e => { setForm({ ...form, faculty: e.target.value }); if (!selected) setChosenCourses([]) }} />
             <SelectField label="Gender" options={['Male', 'Female']} value={form.gender} onChange={e => setForm({ ...form, gender: e.target.value })} />
@@ -337,9 +349,21 @@ export default function MarksManager() {
           <div className="pt-6 border-t border-white/10 space-y-4">
             <h3 className="font-display font-semibold">1. Courses</h3>
             <div className="flex flex-wrap gap-2">
-              {[...new Set([...availableCourses, ...chosenCourses])].map(c => (
-                <button key={c} type="button" role="checkbox" aria-checked={chosenCourses.includes(c)} onClick={() => toggleCourse(c)}
-                  className={`chip ${chosenCourses.includes(c) ? 'chip-on' : 'chip-off'}`}>{c}</button>
+              {Object.entries([...new Set([...availableCourses, ...chosenCourses])].reduce((acc, c) => {
+                // Combined faculties: show modules under the faculty that teaches them.
+                const sec = selected?.sections?.[c] || sectionFromCatalog(catalog, c, form.faculty) || ''
+                ;(acc[sec] = acc[sec] || []).push(c)
+                return acc
+              }, {})).sort(([a], [b]) => a.localeCompare(b)).map(([sec, list]) => (
+                <div key={sec || 'own'} className="w-full">
+                  {sec && <p className="text-xs font-semibold text-subtle mb-1.5">Taught with {sec}</p>}
+                  <div className="flex flex-wrap gap-2">
+                    {list.map(c => (
+                      <button key={c} type="button" role="checkbox" aria-checked={chosenCourses.includes(c)} onClick={() => toggleCourse(c)}
+                        className={`chip ${chosenCourses.includes(c) ? 'chip-on' : 'chip-off'}`}>{c}</button>
+                    ))}
+                  </div>
+                </div>
               ))}
               {!availableCourses.length && !chosenCourses.length && <p className="text-sm text-subtle">No courses are set up for this faculty yet — add one below.</p>}
             </div>

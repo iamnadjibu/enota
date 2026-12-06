@@ -33,7 +33,7 @@ export default function Register() {
   const handleSubmit = async e => {
     e.preventDefault()
     setError('')
-    if (!form.faculty.length) return setError('Choose at least one faculty or department.')
+    if (!form.faculty.length) return setError('Choose at least one faculty.')
     if (!form.institution) return setError('Choose your institution.')
     if (!/^[A-Z0-9-]{4,}$/.test(form.regNumber)) return setError('Enter your registration number as printed on your card, e.g. KSP0101998.')
     const pw = passwordProblem(form.password)
@@ -104,8 +104,8 @@ export default function Register() {
                   <TextField label="Email address" icon={Mail} type="email" required autoComplete="email" placeholder="you@example.com"
                     hint="We'll send a link to confirm it." value={form.email} onChange={e => set('email', e.target.value)} />
 
-                  <ChipSelect label="Your faculties or departments" options={chipOptions(faculties)} value={form.faculty} onChange={v => set('faculty', v)}
-                    hint="Tap every programme you're enrolled in. Choose “All of …” only if you study the whole faculty." />
+                  <ChipSelect label="Your faculties" options={chipOptions(faculties)} value={form.faculty} onChange={v => set('faculty', v)}
+                    hint="Tap every faculty you're enrolled in. Multimedia Production trainees: choose Multimedia Production — it already includes the modules you take with the other faculties." />
 
                   <SelectField label="Institution" icon={Building2}
                     options={institutions.length ? institutions.map(i => i.name) : [{ value: '', label: 'Loading…' }]}

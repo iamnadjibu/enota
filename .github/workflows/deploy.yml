@@ -23,6 +23,7 @@ jobs:
           java-version: 21
       - run: npm ci --prefix tests/firestore-rules
       - run: npm run test:rules
+      - run: npm run test:unit
 
   build_and_deploy:
     needs: rules_tests

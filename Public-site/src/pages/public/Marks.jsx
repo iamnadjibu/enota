@@ -10,7 +10,7 @@ import PublicLayout from '../../layouts/PublicLayout'
 import { useToast } from '@shared/ui/feedback'
 import { TextField, SelectField } from '@shared/ui/forms'
 import { useFaculties, useInstitutions } from '@shared/lib/useCatalog'
-import { summarise, cumulative, gradeComment, gradeLabel, PASS_MARK } from '@shared/lib/grading'
+import { summarise, cumulative, gradeComment, gradeLabel, groupCourses, PASS_MARK } from '@shared/lib/grading'
 
 const normalise = v => v.replace(/\s+/g, '').toUpperCase()
 
@@ -177,8 +177,13 @@ export default function Marks() {
                         <span className="px-3 py-1 rounded-lg bg-accent/10 text-accent font-bold">{s.average.toFixed(1)}% · {s.grade}</span>
                       </div>
                     </div>
-                    <ul className="divide-y divide-white/5">
-                      {s.courses.map(c => (
+                    {groupCourses(r).map(g => (
+                      <div key={g.title || 'all'}>
+                        {g.title && (
+                          <p className="px-5 sm:px-6 pt-4 pb-1 text-sm font-semibold text-accent">{g.title}</p>
+                        )}
+                        <ul className="divide-y divide-white/5">
+                          {g.courses.map(c => (
                         <li key={c.course} className="p-5 sm:px-6 grid grid-cols-[1fr_auto] sm:grid-cols-[1fr_200px_auto] items-center gap-x-6 gap-y-2">
                           <p className="font-medium">{c.course}</p>
                           <div className="hidden sm:block"><ScoreBar score={c.score ?? 0} /></div>
@@ -191,8 +196,10 @@ export default function Marks() {
                           </div>
                           <div className="col-span-2 sm:hidden"><ScoreBar score={c.score ?? 0} /></div>
                         </li>
-                      ))}
-                    </ul>
+                          ))}
+                        </ul>
+                      </div>
+                    ))}
                   </motion.section>
                 )
               })}
@@ -232,7 +239,7 @@ function ClaimForm({ reg }) {
         <TextField label="Last name" required value={d.lastName} onChange={e => set('lastName', e.target.value)} />
         <TextField label="Registration number" required inputClassName="font-mono uppercase" value={d.regNumber} onChange={e => set('regNumber', e.target.value.toUpperCase())} />
         <SelectField label="Gender" options={['Male', 'Female']} value={d.gender} onChange={e => set('gender', e.target.value)} />
-        <SelectField label="Faculty or department" required options={[{ value: '', label: 'Choose…' }, ...faculties.map(f => f.name)]} value={d.faculty} onChange={e => set('faculty', e.target.value)} />
+        <SelectField label="Faculty" required options={[{ value: '', label: 'Choose…' }, ...faculties.map(f => f.name)]} value={d.faculty} onChange={e => set('faculty', e.target.value)} />
         <SelectField label="Institution" required options={[{ value: '', label: 'Choose…' }, ...institutions.map(i => i.name)]} value={d.institution} onChange={e => set('institution', e.target.value)} />
       </div>
       <button type="submit" className="btn-primary w-full py-3.5"><MessageCircle size={18} /> Send on WhatsApp</button>

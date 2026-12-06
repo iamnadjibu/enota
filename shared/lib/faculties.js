@@ -1,5 +1,11 @@
 /**
- * Faculty / department helpers.
+ * Faculty helpers.
+ *
+ * A combined faculty (e.g. Multimedia Production) includes other faculties
+ * (Filmmaking and Video Production, Photography and Graphic Design,
+ * Journalism and Communication): its trainees take their modules. In the
+ * data, an included faculty is a `faculties` document whose `parent` names
+ * the combined faculty. (Older code and comments call these "departments".)
  *
  * A department is a document in the `faculties` collection with a
  * `parent` field naming its faculty, e.g.
@@ -60,7 +66,7 @@ export function chipOptions(faculties) {
   for (const f of tops) {
     const deps = departmentsOf(faculties, f.name)
     if (deps.length) {
-      opts.push({ value: f.name, label: `All of ${f.name}`, group: f.name })
+      opts.push({ value: f.name, label: `${f.name} (includes all its faculties)`, group: f.name })
       deps.forEach(d => opts.push({ value: d.name, label: d.name, group: f.name }))
     } else {
       opts.push({ value: f.name, label: f.name, group: 'Other faculties' })
@@ -77,3 +83,19 @@ export function asList(v) {
   if (Array.isArray(v)) return v.filter(Boolean)
   return v ? [v] : []
 }
+
+/**
+ * Access scope stored on a marks record (`faculties`): its faculty, the
+ * faculty it is part of, the faculties it includes (a Multimedia record
+ * includes Filmmaking, Photography and Journalism, whose admins may add
+ * their modules), and any faculty named in its module sections.
+ */
+export function recordScope(faculties, faculty, sectionFaculties = []) {
+  const out = new Set(expandScope(faculties, [faculty]))
+  departmentsOf(faculties, faculty).forEach(d => out.add(d.name))
+  sectionFaculties.filter(Boolean).forEach(f => out.add(f))
+  return [...out]
+}
+
+/** Faculties included in a combined faculty (e.g. Multimedia Production). */
+export const includedFaculties = departmentsOf

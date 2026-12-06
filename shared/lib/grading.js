@@ -94,3 +94,24 @@ export function cumulative(records) {
   const avg = all.length ? all.reduce((s, c) => s + c.score, 0) / all.length : 0
   return { average: Math.round(avg * 100) / 100, grade: calculateGrade(avg), courses: all.length, passed: all.filter(c => c.passed).length }
 }
+
+/**
+ * Courses of one record grouped by the faculty that taught them (`sections`),
+ * e.g. a Multimedia Production record → Filmmaking and Video Production /
+ * Photography and Graphic Design / Journalism and Communication.
+ * Returns a single group with an empty title when the record has no sections.
+ */
+export function groupCourses(record) {
+  const s = summarise(record.marks)
+  const sections = record.sections || {}
+  if (!Object.keys(sections).length) return [{ title: '', courses: s.courses }]
+  const groups = new Map()
+  for (const c of s.courses) {
+    const title = sections[c.course] || record.faculty || 'Other modules'
+    if (!groups.has(title)) groups.set(title, [])
+    groups.get(title).push(c)
+  }
+  return [...groups.entries()]
+    .sort(([a], [b]) => (a === record.faculty) - (b === record.faculty) || a.localeCompare(b))
+    .map(([title, courses]) => ({ title, courses }))
+}
