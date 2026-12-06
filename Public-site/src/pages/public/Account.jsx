@@ -65,7 +65,7 @@ export default function Account() {
   const info = [
     [Mail, 'Email', currentUser.email],
     [IdCard, 'Registration number', userData?.regNumber || '—'],
-    [GraduationCap, 'Faculties & departments', asList(userData?.faculty).join(', ') || '—'],
+    [GraduationCap, 'Faculties', asList(userData?.faculty).join(', ') || '—'],
     [Building2, 'Institution', userData?.institution || '—'],
   ]
 
@@ -158,7 +158,7 @@ export default function Account() {
             <BookOpen className="text-accent" size={26} aria-hidden="true" />
             <div className="flex-1">
               <p className="font-display font-bold text-lg">Course materials</p>
-              <p className="text-muted">Handouts, videos and exercises for your faculties and departments.</p>
+              <p className="text-muted">Handouts, videos and exercises for your faculties.</p>
             </div>
             <span className="text-accent group-hover:translate-x-1 transition-transform" aria-hidden="true">→</span>
           </Link>

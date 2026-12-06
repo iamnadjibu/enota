@@ -35,7 +35,7 @@ const FEATURES = [
   { icon: Search, title: 'Check marks instantly', text: 'Trainees, parents and partners can look up results with a registration number — no account needed.' },
   { icon: FileCheck2, title: 'Official transcripts', text: 'Download a clean PDF transcript covering every faculty a trainee has studied, with a cumulative grade.' },
   { icon: QrCode, title: 'Verifiable anywhere', text: 'Each transcript carries a QR code that links back to the live record, so employers can confirm it in seconds.' },
-  { icon: FolderTree, title: 'Materials by department', text: 'Course handouts, videos and exercises organised by faculty and department, only for enrolled trainees.' },
+  { icon: FolderTree, title: 'Materials by faculty', text: 'Course handouts, videos and exercises organised by faculty, only for enrolled trainees.' },
 ]
 
 export default function Home() {
@@ -47,7 +47,7 @@ export default function Home() {
   const statItems = stats ? [
     { label: 'Trainees', value: stats.trainees, icon: Users },
     { label: 'Courses', value: stats.courses, icon: BookOpen },
-    { label: 'Faculties & departments', value: stats.faculties, icon: Layers },
+    { label: 'Faculties', value: stats.faculties, icon: Layers },
     { label: 'Pass rate', value: stats.passRate, suffix: '%', icon: Award },
   ].filter(s => typeof s.value === 'number' && s.value > 0) : []
 
@@ -160,7 +160,7 @@ export default function Home() {
             <ol className="space-y-8">
               {[
                 ['Enter your registration number', 'Open the Marks page and type the number on your enrolment card, e.g. KSP0101998.'],
-                ['See every course and grade', 'Results from all your faculties and departments appear together with your cumulative grade.'],
+                ['See every course and grade', 'Results from all your faculties appear together with your cumulative grade.'],
                 ['Download your transcript', 'Get an official PDF you can share with parents, employers or partner institutions.'],
               ].map(([t, d], i) => (
                 <li key={t} className="flex gap-5">

@@ -112,7 +112,7 @@ export default function MaterialsManager() {
 
   const handleSave = async () => {
     if (!formData.title.trim()) return toast.error('Enter a course title.')
-    if (!formData.faculties.length) return toast.error('Choose at least one faculty or department for this course.')
+    if (!formData.faculties.length) return toast.error('Choose at least one faculty for this course.')
     try {
       const docRef = activeCourse ? doc(db, 'courses', activeCourse) : doc(collection(db, 'courses'))
       const tags = formData.faculties
@@ -193,11 +193,11 @@ export default function MaterialsManager() {
                     />
                   </div>
                   <ChipSelect
-                    label="Faculties or departments"
+                    label="Faculties that teach this course"
                     options={chipOptions(faculties).filter(o => isMaster || myScope.includes(o.value))}
                     value={formData.faculties}
                     onChange={v => setFormData({ ...formData, faculties: v })}
-                    hint="Trainees of the chosen faculties/departments see this course. Choosing a department also shows it to its whole faculty."
+                    hint="Trainees of the chosen faculties see this course. Courses of an included faculty are also shown to its combined faculty (e.g. Multimedia Production)."
                   />
                </div>
                <div className="space-y-2">

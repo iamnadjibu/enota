@@ -70,15 +70,38 @@ Never paste a Gemini key into the front-end: anyone could copy it from the
 browser. Using your own key would need a server (Cloud Functions with
 Secret Manager, Blaze plan), which this project does not need.
 
-## 5. Faculties and departments
+## 5. Faculties and combined faculties
 
-In **Admin → Faculties & departments** a faculty can contain departments
-(e.g. *Multimedia Production* → *Filmmaking and Video Production*,
-*Photography and Graphic Design*, *Journalism and Communication*). A
-department can also be chosen on its own by trainees and admins.
+Filmmaking and Video Production, Photography and Graphic Design, and
+Journalism and Communication are faculties with their own modules.
+**Multimedia Production** is a combined faculty: its trainees take modules
+with all three.
 
-After moving departments under a faculty, press **Re-sync links** once so
-existing courses, marks and profiles are linked to the new parent faculty.
+Set this up once in **Admin → Faculties**: edit each of the three faculties
+and set *Also taught to a combined faculty* = **Multimedia Production**.
+Then press **Re-sync links** so existing courses, marks and profiles follow
+the new links (this also lets the Filmmaking admin add Filmmaking modules to
+a Multimedia trainee's record).
+
+A Multimedia trainee keeps **one** marks record; its transcript groups the
+modules under the faculty that taught them.
+
+### Importing marks with AI
+
+Every row of an uploaded sheet is compared with all trainees already saved:
+
+- **Same reg number, same name** → existing trainee: their missing courses are
+  filled in (a Multimedia trainee in a Filmmaking sheet gets the modules added
+  to their Multimedia record). No duplicate is created.
+- **Same reg number, different name** → you choose: same person (keep or
+  rename) or a different person (then correct the reg number).
+- **Unknown or missing reg number, matching name** → you confirm whether it
+  is that trainee or a new one. Nothing is matched by name automatically.
+- **A course already has a different score** → both are shown and you choose
+  which one is official.
+- Nobody matching → a new trainee.
+
+Saving stays blocked until every decision is made.
 
 ## 6. Local development
 

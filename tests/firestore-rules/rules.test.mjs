@@ -121,6 +121,16 @@ test('faculty admin writes marks only in their faculty', async () => {
   await assertFails(deleteDoc(doc(db, 'marks/m1')))
 })
 
+test('included-faculty admin can add modules to a combined-faculty record', async () => {
+  // A Multimedia trainee's record includes Filmmaking in its scope.
+  await seed((db) => setDoc(doc(db, 'marks/mm1'), { regNumber: 'KSP7', faculty: 'MULTIMEDIA', faculties: ['MULTIMEDIA', 'FILMMAKING'], marks: { PHOTO: 80 } }))
+  await seed((db) => setDoc(doc(db, 'users/admF'), { uid: 'admF', email: 'f@x.com', role: 'admin', status: 'active', faculty: ['FILMMAKING'] }))
+  const db = ctx('admF', 'f@x.com')
+  await assertSucceeds(updateDoc(doc(db, 'marks/mm1'), { marks: { PHOTO: 80, FILMMAKING: 81 }, sections: { FILMMAKING: 'FILMMAKING' } }))
+  // but not a record outside their faculties
+  await assertFails(updateDoc(doc(db, 'marks/m1'), { marks: { Film: 1 } }))
+})
+
 // ---- courses ----
 test('students see only their faculty courses, and must be verified', async () => {
   const db = ctx('stu1', 's1@x.com')

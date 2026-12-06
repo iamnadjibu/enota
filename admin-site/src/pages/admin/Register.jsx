@@ -35,7 +35,7 @@ export default function Register() {
   const handleSubmit = async (e) => {
     e.preventDefault()
     setError('')
-    if (form.faculty.length === 0) return setError('Choose at least one faculty or department you will manage.')
+    if (form.faculty.length === 0) return setError('Choose at least one faculty you will manage.')
     if (!form.institution) return setError('Choose your institution.')
     const pwIssue = passwordProblem(form.password)
     if (pwIssue) return setError(pwIssue)
@@ -101,9 +101,9 @@ export default function Register() {
                   onChange={e => set('gender', e.target.value)} />
               </div>
 
-              <ChipSelect label="Faculties or departments you will manage" options={chipOptions(faculties)}
+              <ChipSelect label="Faculties you will manage" options={chipOptions(faculties)}
                 value={form.faculty} onChange={v => set('faculty', v)}
-                hint="Tap to select. Choosing a whole faculty includes all of its departments." />
+                hint="Tap to select. A combined faculty such as Multimedia Production covers the faculties it includes." />
 
               <SelectField label="Institution" icon={Building2}
                 options={institutions.length ? institutions.map(i => i.name) : [{ value: '', label: 'Loading…' }]}

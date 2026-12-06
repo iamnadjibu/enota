@@ -7,7 +7,7 @@ import { jsPDF } from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import QRCode from 'qrcode'
 import logoUrl from '../brand/logo-full.png'
-import { summarise, cumulative, gradeComment, GRADE_SCALE, PASS_MARK } from './grading'
+import { summarise, cumulative, gradeComment, groupCourses, GRADE_SCALE, PASS_MARK } from './grading'
 
 const C = {
   ink: [17, 24, 22],
@@ -117,7 +117,17 @@ export async function buildTranscript(records, opts = {}) {
       startY: y + 11,
       margin: { left: M, right: M },
       head: [['#', 'Course / module', 'Score', 'Grade', 'Result']],
-      body: s.courses.map((c, i) => [i + 1, c.course, c.score === null ? '—' : `${c.score}%`, c.grade, c.passed ? 'Pass' : 'Fail']),
+      // Multimedia-style records show modules under the faculty that taught them.
+      body: (() => {
+        const groups = groupCourses(r)
+        let n = 0
+        return groups.flatMap(g => [
+          ...(g.title && groups.length > 0 && Object.keys(r.sections || {}).length
+            ? [[{ content: g.title, colSpan: 5, styles: { fillColor: [244, 250, 247], textColor: C.brandMid, fontStyle: 'bold', fontSize: 8.5 } }]]
+            : []),
+          ...g.courses.map(c => [++n, c.course, c.score === null ? '—' : `${c.score}%`, c.grade, c.passed ? 'Pass' : 'Fail']),
+        ])
+      })(),
       foot: [['', 'Programme average', `${s.average.toFixed(2)}%`, s.grade, `${s.passed}/${s.total} passed`]],
       theme: 'grid',
       styles: { font: 'helvetica', fontSize: 9.5, cellPadding: 2.4, lineColor: C.line, lineWidth: 0.2, textColor: C.ink },

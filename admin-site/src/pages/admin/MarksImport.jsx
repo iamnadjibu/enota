@@ -10,9 +10,10 @@ import { useAuth } from '../../context/AuthContext'
 import { useToast, useConfirm } from '@shared/ui/feedback'
 import { SelectField, Alert } from '@shared/ui/forms'
 import { useFaculties, useInstitutions } from '@shared/lib/useCatalog'
-import { expandScope, visibleScope, asList } from '@shared/lib/faculties'
+import { visibleScope, asList, recordScope } from '@shared/lib/faculties'
 import { buildMarkRecord, calculateGrade, toScore, summarise } from '@shared/lib/grading'
 import { extractMarks, aiErrorMessage, ACCEPTED } from '../../lib/aiImport'
+import { buildTraineeIndex, analyseRow, findTargetRecord, scoreConflicts, mergeMarks, normReg } from '@shared/lib/matching'
 import { PageHeader } from '../../components/ui'
 
 const STEPS = ['Reading the file', 'Finding trainees and courses', 'Checking scores']
@@ -36,8 +37,11 @@ export default function MarksImport() {
   const [rows, setRows] = useState([])
   const [courses, setCourses] = useState([])
   const [warnings, setWarnings] = useState([])
-  const [knownCourses, setKnownCourses] = useState([])
-  const [existing, setExisting] = useState([])
+  const [catalog, setCatalog] = useState([])
+  const [allRecords, setAllRecords] = useState([])
+  // Admin decisions: identity[rowKey] and choices[rowKey][course]
+  const [identity, setIdentity] = useState({})
+  const [choices, setChoices] = useState({})
   const [result, setResult] = useState(null)
 
   const scope = useMemo(
@@ -47,21 +51,21 @@ export default function MarksImport() {
   useEffect(() => { if (!faculty && scope.length) setFaculty(scope[0]) }, [scope]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!institution && institutions.length) setInstitution(institutions[0].name) }, [institutions]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Known courses and existing records for the chosen faculty.
+  // Course catalogue of the chosen faculty (for names and module faculties).
   useEffect(() => {
     if (!faculty) return
-    const u1 = onSnapshot(query(collection(db, 'courses'), where('faculties', 'array-contains', faculty)),
-      s => setKnownCourses([...new Set(s.docs.map(d => d.data().title).filter(Boolean))]), () => {})
-    const u2 = onSnapshot(query(collection(db, 'marks'), where('faculty', '==', faculty)),
-      s => setExisting(s.docs.map(d => ({ id: d.id, ...d.data() }))), () => {})
-    return () => { u1(); u2() }
+    return onSnapshot(query(collection(db, 'courses'), where('faculties', 'array-contains', faculty)),
+      s => setCatalog(s.docs.map(d => ({ id: d.id, ...d.data() }))), () => {})
   }, [faculty])
+  const knownCourses = useMemo(() => [...new Set(catalog.map(c => c.title).filter(Boolean))], [catalog])
 
-  const existingByReg = useMemo(() => {
-    const m = new Map()
-    existing.forEach(r => r.regNumber && m.set(r.regNumber.toUpperCase(), r))
-    return m
-  }, [existing])
+  // Every marks record: the import compares each row with ALL trainees,
+  // not only those already in the chosen faculty.
+  useEffect(() => onSnapshot(collection(db, 'marks'),
+    s => setAllRecords(s.docs.map(d => ({ id: d.id, ...d.data() }))),
+    err => toast.fail(err, 'Could not load existing marks for comparison.')), []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const index = useMemo(() => buildTraineeIndex(allRecords), [allRecords])
 
   const pickFile = f => {
     if (!f || phase === 'extracting') return
@@ -81,6 +85,7 @@ export default function MarksImport() {
       setCourses(allCourses)
       // Gender stays empty when the sheet does not state it; never guess.
       setRows(students.map((s, i) => ({ ...s, key: i, include: true, gender: s.gender || '' })))
+      setIdentity({}); setChoices({})
       setWarnings(w)
       setPhase('review')
       toast.success(`Found ${students.length} trainees and ${allCourses.length} courses. Review before saving.`)
@@ -115,31 +120,74 @@ export default function MarksImport() {
   }
   const addRow = () => setRows(rs => [...rs, { key: Date.now(), include: true, firstName: '', lastName: '', regNumber: '', gender: '', marks: {} }])
 
+  // ---------- comparison with the database ----------
+  // For each row: who is it (existing trainee or new), which record receives
+  // the marks, and which saved scores differ from the sheet.
+  const resolve = r => {
+    const a = analyseRow(r, index)
+    const decision = identity[r.key]
+    let trainee = null
+    let needsDecision = false
+    let blocker = ''
+    if (a.kind === 'existing') trainee = a.trainee
+    else if (a.kind === 'name-mismatch') {
+      if (decision === 'keep-db' || decision === 'use-sheet') trainee = a.trainee
+      else if (decision === 'different') blocker = 'Correct the reg number'
+      else needsDecision = true
+    } else if (a.kind === 'name-only') {
+      if (decision && decision !== 'new') trainee = index.byReg.get(decision) || null
+      else if (decision !== 'new') needsDecision = true
+    }
+    const reg = trainee ? trainee.reg : normReg(r.regNumber)
+    const target = findTargetRecord(trainee, faculty, faculties)
+    const conflicts = scoreConflicts(r.marks, target, courses)
+    const unresolved = conflicts.filter(c => !choices[r.key]?.[c.course])
+    return { analysis: a, decision, trainee, target, reg, conflicts, unresolved, needsDecision, blocker }
+  }
+  const resolved = new Map(rows.map(r => [r.key, resolve(r)]))
+
   // Reg numbers used by more than one ticked row would create duplicate records.
   const regCounts = new Map()
-  rows.forEach(r => { if (r.include && r.regNumber) regCounts.set(r.regNumber, (regCounts.get(r.regNumber) || 0) + 1) })
+  rows.forEach(r => {
+    const reg = resolved.get(r.key)?.reg
+    if (r.include && reg) regCounts.set(reg, (regCounts.get(reg) || 0) + 1)
+  })
 
   const problems = r => {
     const p = []
+    const x = resolved.get(r.key)
     if (!r.firstName || !r.lastName) p.push('Name missing')
-    if (!r.regNumber) p.push('Reg number missing')
-    else if (regCounts.get(r.regNumber) > 1) p.push('Duplicate reg number')
+    if (!x.reg) p.push('Reg number missing')
+    else if (regCounts.get(x.reg) > 1) p.push('Duplicate reg number')
+    if (x.needsDecision) p.push('Confirm who this is')
+    if (x.blocker) p.push(x.blocker)
+    if (x.unresolved.length) p.push(`Choose official score (${x.unresolved.length})`)
     const scored = courses.filter(c => r.marks[c] !== undefined && r.marks[c] !== '')
     if (!scored.length) p.push('No scores')
     if (scored.some(c => toScore(r.marks[c]) === null || Number(r.marks[c]) > 100 || Number(r.marks[c]) < 0)) p.push('Score out of range')
     return p
   }
 
+  const setDecision = (key, value) => setIdentity(d => ({ ...d, [key]: value }))
+  const choose = (key, course, value) => setChoices(c => ({ ...c, [key]: { ...(c[key] || {}), [course]: value } }))
+  const chooseAll = value => setChoices(() => {
+    const next = {}
+    rows.forEach(r => { const x = resolved.get(r.key); x.conflicts.forEach(c => { (next[r.key] = next[r.key] || {})[c.course] = value }) })
+    return next
+  })
+
   const included = rows.filter(r => r.include)
   const blocking = included.filter(r => problems(r).length)
-  const updates = included.filter(r => existingByReg.has(r.regNumber))
+  const updates = included.filter(r => resolved.get(r.key).target)
+  const toDecide = included.filter(r => { const x = resolved.get(r.key); return x.needsDecision || x.unresolved.length })
+  const totalConflicts = included.reduce((n, r) => n + resolved.get(r.key).conflicts.length, 0)
 
   const deploy = async () => {
     if (blocking.length) return toast.error(`Fix ${blocking.length} highlighted row(s) or untick them first.`)
     const ok = await confirm({
       title: `Save ${included.length} records to ${faculty}?`,
       message: <>
-        <p>{included.length - updates.length} new record(s) will be created{updates.length ? <> and <strong>{updates.length}</strong> existing record(s) updated (new course scores are merged in)</> : ''}.</p>
+        <p>{included.length - updates.length} new record(s) will be created{updates.length ? <> and <strong>{updates.length}</strong> existing trainee record(s) updated: missing courses are filled in and the scores you chose are kept as official</> : ''}.</p>
         <p className="mt-2">Trainees can see these marks on the public marks page straight away.</p>
       </>,
       confirmLabel: 'Save records', tone: 'info',
@@ -147,7 +195,6 @@ export default function MarksImport() {
     if (!ok) return
     setPhase('deploying')
     const now = new Date().toISOString()
-    const scopeList = expandScope(faculties, [faculty])
     // Count only what has actually been committed, so a failure in a later
     // batch reports the truth.
     let created = 0, updated = 0
@@ -156,16 +203,28 @@ export default function MarksImport() {
         const batch = writeBatch(db)
         let c = 0, u = 0
         included.slice(i, i + 400).forEach(r => {
-          const prev = existingByReg.get(r.regNumber)
-          const merged = { ...(prev?.marks || {}) }
-          courses.forEach(course => { if (r.marks[course] !== undefined && r.marks[course] !== '') merged[course] = r.marks[course] })
+          const x = resolved.get(r.key)
+          const target = x.target
+          const recordFaculty = target?.faculty || faculty
+          const { marks, sections } = mergeMarks({
+            rowMarks: r.marks, courses, target, choices: choices[r.key] || {},
+            sheetFaculty: faculty, recordFaculty, catalog,
+          })
+          // Existing trainees keep the name saved in the database unless the
+          // admin chose the name from the sheet.
+          const keepDbName = x.trainee && x.decision !== 'use-sheet'
+          const source = keepDbName ? (target || x.trainee) : r
           const data = {
-            firstName: r.firstName.trim(), lastName: r.lastName.trim(), regNumber: r.regNumber,
-            gender: r.gender || prev?.gender || '', faculty, faculties: scopeList, institution,
-            ...buildMarkRecord({ marks: merged }, Object.keys(merged)),
+            firstName: (source.firstName || '').trim(), lastName: (source.lastName || '').trim(), regNumber: x.reg,
+            gender: r.gender || target?.gender || x.trainee?.gender || '',
+            faculty: recordFaculty,
+            faculties: recordScope(faculties, recordFaculty, Object.values(sections)),
+            institution: target?.institution || institution,
+            ...buildMarkRecord({ marks }, Object.keys(marks)),
+            sections,
             updatedAt: now, importedFrom: file?.name || 'AI import',
           }
-          if (prev) { batch.update(doc(db, 'marks', prev.id), data); u++ }
+          if (target) { batch.update(doc(db, 'marks', target.id), data); u++ }
           else { batch.set(doc(collection(db, 'marks')), { ...data, createdAt: now }); c++ }
         })
         await batch.commit()
@@ -183,7 +242,7 @@ export default function MarksImport() {
     }
   }
 
-  const reset = () => { setFile(null); setRows([]); setCourses([]); setWarnings([]); setResult(null); setPhase('upload'); setNote('') }
+  const reset = () => { setFile(null); setRows([]); setCourses([]); setWarnings([]); setResult(null); setPhase('upload'); setNote(''); setIdentity({}); setChoices({}) }
 
   return (
     <div className="space-y-8">
@@ -237,8 +296,8 @@ export default function MarksImport() {
             </div>
 
             <div className="lg:col-span-2 card p-6 space-y-5">
-              <SelectField label="Faculty or department" options={scope.length ? scope : [{ value: '', label: 'No faculties assigned' }]}
-                value={faculty} onChange={e => setFaculty(e.target.value)} hint={`${existing.length} existing records in this faculty`} />
+              <SelectField label="Faculty that taught these modules" options={scope.length ? scope : [{ value: '', label: 'No faculties assigned' }]}
+                value={faculty} onChange={e => setFaculty(e.target.value)} hint={`Each row is compared with the ${index.trainees.length} trainees already saved, in every faculty.`} />
               <SelectField label="Institution" options={institutions.length ? institutions.map(i => i.name) : ['NAD CLASS']}
                 value={institution} onChange={e => setInstitution(e.target.value)} />
               <div>
@@ -259,15 +318,15 @@ export default function MarksImport() {
           <motion.div key="review" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -16 }} className="space-y-6">
             <div className="grid sm:grid-cols-4 gap-4">
               {[
-                ['Trainees found', rows.length],
-                ['Will be saved', included.length],
-                ['Update existing', updates.length],
+                ['New trainees', included.length - updates.length],
+                ['Already in the database', updates.length],
+                ['Your decisions needed', toDecide.length],
                 ['Need attention', blocking.length],
               ].map(([l, v], i) => (
                 <motion.div key={l} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0, transition: { delay: i * 0.06 } }}
-                  className={`card p-5 ${l === 'Need attention' && v ? 'border-amber-400/40' : ''}`}>
+                  className={`card p-5 ${(l === 'Need attention' || l === 'Your decisions needed') && v ? 'border-amber-400/40' : ''}`}>
                   <p className="text-sm text-muted">{l}</p>
-                  <p className={`text-3xl font-display font-bold mt-1 ${l === 'Need attention' && v ? 'text-amber-300' : ''}`}>{v}</p>
+                  <p className={`text-3xl font-display font-bold mt-1 ${(l === 'Need attention' || l === 'Your decisions needed') && v ? 'text-amber-300' : ''}`}>{v}</p>
                 </motion.div>
               ))}
             </div>
@@ -277,6 +336,78 @@ export default function MarksImport() {
                 <p className="font-semibold flex items-center gap-2 text-amber-200 mb-2"><AlertTriangle size={18} /> The AI flagged {warnings.length} thing(s) to check</p>
                 <ul className="list-disc pl-6 text-sm text-muted space-y-1">{warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>
               </div>
+            )}
+
+            <p className="text-sm text-muted">
+              Every row was compared with the {index.trainees.length} trainees already in the database. Existing trainees are updated instead of duplicated:
+              their missing courses are filled in, and modules taken with an included faculty are added to their combined-faculty record.
+            </p>
+
+            {totalConflicts > 0 && (
+              <div className="card p-4 flex flex-col sm:flex-row sm:items-center gap-3">
+                <p className="flex-1 text-sm"><span className="font-semibold">{totalConflicts} saved score(s)</span> differ from the sheet. Choose the official score for each below, or:</p>
+                <button onClick={() => chooseAll('existing')} className="btn-ghost border border-white/10 text-sm">Keep all saved scores</button>
+                <button onClick={() => chooseAll('incoming')} className="btn-ghost border border-white/10 text-sm">Use all sheet scores</button>
+              </div>
+            )}
+
+            {included.some(r => { const x = resolved.get(r.key); return x.analysis.kind === 'name-mismatch' || x.analysis.kind === 'name-only' || x.conflicts.length }) && (
+              <section aria-label="Decisions" className="space-y-3">
+                <h2 className="font-display font-bold text-lg">Your decisions</h2>
+                {included.map(r => {
+                  const x = resolved.get(r.key)
+                  const a = x.analysis
+                  if (a.kind !== 'name-mismatch' && a.kind !== 'name-only' && !x.conflicts.length) return null
+                  const sheetName = `${r.firstName} ${r.lastName}`.trim() || 'This row'
+                  const opt = (value, label, current, onPick) => (
+                    <button key={value} type="button" role="radio" aria-checked={current === value} onClick={() => onPick(value)}
+                      className={`text-left px-4 py-2.5 rounded-xl border text-sm transition-colors ${current === value ? 'border-accent bg-accent/15 text-ink' : 'border-white/15 text-muted hover:border-accent/50 hover:text-ink'}`}>
+                      {label}
+                    </button>
+                  )
+                  return (
+                    <div key={r.key} className={`card p-5 space-y-4 ${x.needsDecision || x.unresolved.length ? 'border-amber-400/40' : 'border-accent/30'}`}>
+                      <p className="font-semibold">{sheetName} <span className="font-mono text-subtle text-sm">{r.regNumber || 'no reg number'}</span></p>
+
+                      {a.kind === 'name-mismatch' && (
+                        <div className="space-y-2">
+                          <p className="text-sm text-muted">Reg number <span className="font-mono text-ink">{a.trainee.reg}</span> belongs to <span className="text-ink font-semibold">{a.trainee.firstName} {a.trainee.lastName}</span> in the database, but the sheet says <span className="text-ink font-semibold">{sheetName}</span>.</p>
+                          <div role="radiogroup" className="flex flex-wrap gap-2">
+                            {opt('keep-db', `Same person — keep “${a.trainee.firstName} ${a.trainee.lastName}”`, x.decision, v => setDecision(r.key, v))}
+                            {opt('use-sheet', `Same person — rename to “${sheetName}”`, x.decision, v => setDecision(r.key, v))}
+                            {opt('different', 'Different person — I will correct the reg number', x.decision, v => setDecision(r.key, v))}
+                          </div>
+                        </div>
+                      )}
+
+                      {a.kind === 'name-only' && (
+                        <div className="space-y-2">
+                          <p className="text-sm text-muted">{r.regNumber ? <>Reg number <span className="font-mono text-ink">{r.regNumber}</span> is not in the database</> : 'This row has no reg number'}, but the name matches {a.candidates.length > 1 ? 'these trainees' : 'a trainee'}. Is it the same person?</p>
+                          <div role="radiogroup" className="flex flex-wrap gap-2">
+                            {a.candidates.map(t => opt(t.reg, `Yes — ${t.firstName} ${t.lastName} (${t.reg} · ${[...new Set(t.records.map(rec => rec.faculty))].join(', ')})`, x.decision, v => setDecision(r.key, v)))}
+                            {opt('new', 'No — this is a new trainee', x.decision, v => setDecision(r.key, v))}
+                          </div>
+                        </div>
+                      )}
+
+                      {x.conflicts.length > 0 && (
+                        <div className="space-y-2">
+                          <p className="text-sm text-muted">Already saved with different scores in {x.target?.faculty}. Which score is official?</p>
+                          {x.conflicts.map(c => (
+                            <div key={c.course} className="flex flex-col sm:flex-row sm:items-center gap-2">
+                              <span className="text-sm font-semibold sm:w-56">{c.course}</span>
+                              <div role="radiogroup" aria-label={`Official score for ${c.course}`} className="flex flex-wrap gap-2">
+                                {opt('existing', `Saved: ${c.existing}%`, choices[r.key]?.[c.course], v => choose(r.key, c.course, v))}
+                                {opt('incoming', `From this sheet: ${c.incoming}%`, choices[r.key]?.[c.course], v => choose(r.key, c.course, v))}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
+              </section>
             )}
 
             <div className="card overflow-hidden">
@@ -306,7 +437,7 @@ export default function MarksImport() {
                     {rows.map((r, i) => {
                       const p = problems(r)
                       const s = summarise(Object.fromEntries(courses.filter(c => r.marks[c] !== undefined && r.marks[c] !== '').map(c => [c, r.marks[c]])))
-                      const isUpdate = existingByReg.has(r.regNumber)
+                      const x = resolved.get(r.key)
                       const cell = 'w-full bg-white/[0.04] border border-white/10 rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-accent'
                       return (
                         <motion.tr key={r.key} initial={{ opacity: 0 }} animate={{ opacity: r.include ? 1 : 0.45, transition: { delay: Math.min(i * 0.02, 0.5) } }}
@@ -316,7 +447,15 @@ export default function MarksImport() {
                           <td className="p-3"><input aria-label="Last name" className={cell} value={r.lastName} onChange={e => update(r.key, { lastName: e.target.value })} /></td>
                           <td className="p-3">
                             <input aria-label="Registration number" className={`${cell} font-mono uppercase`} value={r.regNumber} onChange={e => update(r.key, { regNumber: e.target.value.replace(/\s+/g, '').toUpperCase() })} />
-                            {isUpdate && <p className="text-xs text-accent mt-1">Updates existing record</p>}
+                            {x.target ? (
+                              <p className="text-xs text-accent mt-1">Existing trainee · adds to {x.target.faculty === faculty ? 'their record' : `their ${x.target.faculty} record`}</p>
+                            ) : x.trainee ? (
+                              <p className="text-xs text-accent mt-1">Existing trainee · new {faculty} record</p>
+                            ) : x.needsDecision ? (
+                              <p className="text-xs text-amber-300 mt-1">Possible existing trainee — decide above</p>
+                            ) : (
+                              <p className="text-xs text-subtle mt-1">New trainee</p>
+                            )}
                           </td>
                           <td className="p-3">
                             <select aria-label="Gender" className={cell} value={r.gender} onChange={e => update(r.key, { gender: e.target.value })}>

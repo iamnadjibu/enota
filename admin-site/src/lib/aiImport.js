@@ -96,7 +96,7 @@ export async function extractMarks(file, { faculty, knownCourses = [], note = ''
   const parts = await fileToParts(file)
   const prompt = [
     'You extract trainee marks from academic mark sheets for eNOTA Portal (Rwanda).',
-    `The sheet belongs to the faculty/department: ${faculty || 'unknown'}.`,
+    `The sheet belongs to the faculty: ${faculty || 'unknown'}.`,
     knownCourses.length ? `Courses already used in this faculty (prefer these exact names when they match): ${knownCourses.join(', ')}.` : '',
     'Rules:',
     '- Return one entry per trainee. Keep names exactly as written; put the family name in lastName when it is clear, otherwise split on the last word.',

@@ -9,7 +9,7 @@ import { useAuth } from '../../context/AuthContext'
 import { useToast, useConfirm } from '@shared/ui/feedback'
 import { TextField, SelectField } from '@shared/ui/forms'
 import { useFaculties, useInstitutions } from '@shared/lib/useCatalog'
-import { topLevel, departmentsOf, expandScope, asList } from '@shared/lib/faculties'
+import { topLevel, departmentsOf, expandScope, asList, recordScope } from '@shared/lib/faculties'
 import { PageHeader, EmptyState, Modal } from '../../components/ui'
 
 export default function UniversityManager() {
@@ -29,7 +29,7 @@ export default function UniversityManager() {
   const tops = useMemo(() => topLevel(faculties), [faculties])
   const orphans = useMemo(() => faculties.filter(f => f.parent && !tops.some(t => t.name === f.parent)), [faculties, tops])
 
-  if (!isSuperAdmin) return <EmptyState icon={Crown} title="Super Admin only" text="Only the Super Admin can manage faculties, departments and institutions." />
+  if (!isSuperAdmin) return <EmptyState icon={Crown} title="Super Admin only" text="Only the Super Admin can manage faculties and institutions." />
 
   const open = (kind, item = null, parentName = '') => {
     setModal({ kind, item })
@@ -44,7 +44,7 @@ export default function UniversityManager() {
     const col = modal.kind === 'institution' ? 'institutions' : 'faculties'
     const list = col === 'faculties' ? faculties : institutions
     if (list.some(x => x.name.toUpperCase() === n && x.id !== modal.item?.id)) return toast.error(`“${n}” already exists.`)
-    if (col === 'faculties' && parent === n) return toast.error('A faculty cannot be its own department.')
+    if (col === 'faculties' && parent === n) return toast.error('A faculty cannot include itself.')
     setSaving(true)
     try {
       const data = col === 'faculties' ? { name: n, parent: parent || '' } : { name: n }
@@ -54,7 +54,7 @@ export default function UniversityManager() {
       } else {
         await addDoc(collection(db, col), { ...data, createdAt: serverTimestamp() })
       }
-      toast.success(`${modal.kind === 'department' || parent ? 'Department' : modal.kind === 'institution' ? 'Institution' : 'Faculty'} “${n}” saved.`)
+      toast.success(`${modal.kind === 'institution' ? 'Institution' : 'Faculty'} “${n}” saved.`)
       setModal(null)
     } catch (err) {
       toast.fail(err, 'Could not save.')
@@ -66,7 +66,7 @@ export default function UniversityManager() {
     const ok = await confirm({
       title: `Delete “${item.name}”?`,
       message: deps.length
-        ? `Its ${deps.length} department(s) will become standalone faculties. Existing trainees, courses and marks keep the name.`
+        ? `The ${deps.length} faculties it includes stay as standalone faculties. Existing trainees, courses and marks keep the name.`
         : 'Existing trainees, courses and marks keep the name, but it will no longer be offered in forms.',
       confirmLabel: 'Delete',
     })
@@ -85,7 +85,7 @@ export default function UniversityManager() {
   const resync = async () => {
     const ok = await confirm({
       title: 'Re-sync faculty links?',
-      message: 'Updates every course, marks record and profile so departments are linked to their current faculty. Use this after moving departments.',
+      message: 'Updates every course, marks record and profile so they follow the current links between combined and included faculties. Use this after changing which faculties Multimedia (or another combined faculty) includes.',
       confirmLabel: 'Re-sync', tone: 'info',
     })
     if (!ok) return
@@ -94,11 +94,19 @@ export default function UniversityManager() {
       let changed = 0
       const same = (a, b) => a.length === b.length && a.every(x => b.includes(x))
       const jobs = []
-      for (const [col, field, base] of [['courses', 'faculties', d => asList(d.faculties || d.faculty)], ['marks', 'faculties', d => asList(d.faculty)], ['users', 'scope', d => asList(d.faculty)]]) {
+      // Courses and profiles: their faculties + the combined faculty they are part of.
+      // Marks: also the included faculties, so e.g. the Filmmaking admin can add
+      // Filmmaking modules to a Multimedia trainee's record.
+      const wantedFor = {
+        courses: d => expandScope(faculties, asList(d.tags || d.faculties || d.faculty)),
+        marks: d => recordScope(faculties, d.faculty, Object.values(d.sections || {})),
+        users: d => expandScope(faculties, asList(d.faculty)),
+      }
+      for (const [col, field] of [['courses', 'faculties'], ['marks', 'faculties'], ['users', 'scope']]) {
         const snap = await getDocs(collection(db, col))
         snap.docs.forEach(s => {
           const d = s.data()
-          const wanted = expandScope(faculties, base(d))
+          const wanted = wantedFor[col](d)
           if (wanted.length && !same(asList(d[field]), wanted)) jobs.push([s.ref, { [field]: wanted }])
         })
       }
@@ -118,11 +126,11 @@ export default function UniversityManager() {
       {depth ? <CornerDownRight size={18} className="text-subtle shrink-0" aria-hidden="true" /> : <School size={20} className="text-accent shrink-0" aria-hidden="true" />}
       <div className="flex-1 min-w-0">
         <p className="font-semibold truncate">{item.name}</p>
-        <p className="text-xs text-subtle">{depth ? 'Department' : `Faculty${departmentsOf(faculties, item.name).length ? ` · ${departmentsOf(faculties, item.name).length} departments` : ''}`}</p>
+        <p className="text-xs text-subtle">{depth ? `Faculty · its modules are also taken by ${item.parent} trainees` : departmentsOf(faculties, item.name).length ? `Combined faculty · includes ${departmentsOf(faculties, item.name).length} faculties` : 'Faculty'}</p>
       </div>
       {!depth && (
-        <button onClick={() => open('department', null, item.name)} className="btn-ghost text-sm hidden sm:inline-flex" aria-label={`Add department to ${item.name}`}>
-          <Plus size={15} /> Department
+        <button onClick={() => open('department', null, item.name)} className="btn-ghost text-sm hidden sm:inline-flex" aria-label={`Add a faculty included in ${item.name}`}>
+          <Plus size={15} /> Include faculty
         </button>
       )}
       <button onClick={() => open(depth ? 'department' : 'faculty', item)} className="p-2 rounded-xl text-muted hover:text-ink hover:bg-white/5" aria-label={`Edit ${item.name}`}><Edit2 size={17} /></button>
@@ -132,7 +140,7 @@ export default function UniversityManager() {
 
   return (
     <div className="space-y-8">
-      <PageHeader title="Faculties" accent="& departments" subtitle="A faculty can contain departments. A department can also be chosen on its own by trainees and admins.">
+      <PageHeader title="Faculties" accent="& combined faculties" subtitle="A combined faculty (like Multimedia Production) includes other faculties: its trainees take their modules. Each included faculty also runs on its own.">
         {tab === 'faculties' && <button onClick={resync} disabled={syncing} className="btn-outline"><RefreshCw size={16} className={syncing ? 'animate-spin' : ''} /> {syncing ? 'Syncing…' : 'Re-sync links'}</button>}
         <button onClick={() => open(tab === 'faculties' ? 'faculty' : 'institution')} className="btn-primary"><Plus size={18} /> Add {tab === 'faculties' ? 'faculty' : 'institution'}</button>
       </PageHeader>
@@ -151,7 +159,7 @@ export default function UniversityManager() {
         {tab === 'faculties' ? (
           <motion.div key="f" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }}>
             {!loading && faculties.length === 0 ? (
-              <EmptyState icon={Layers} title="No faculties yet" text="Add your first faculty, then add departments under it." />
+              <EmptyState icon={Layers} title="No faculties yet" text="Add your faculties. To make a combined faculty, add the faculties it includes under it." />
             ) : (
               <ul className="space-y-3">
                 {tops.map(f => (
@@ -179,15 +187,15 @@ export default function UniversityManager() {
       </AnimatePresence>
 
       <Modal open={!!modal} onClose={() => setModal(null)}
-        title={`${modal?.item ? 'Edit' : 'Add'} ${modal?.kind === 'institution' ? 'institution' : parent ? 'department' : 'faculty'}`}
-        subtitle={modal?.kind !== 'institution' ? 'Pick a parent faculty to make this a department, or leave it empty for a faculty.' : undefined}>
+        title={`${modal?.item ? 'Edit' : 'Add'} ${modal?.kind === 'institution' ? 'institution' : 'faculty'}`}
+        subtitle={modal?.kind !== 'institution' ? 'If trainees of a combined faculty (e.g. Multimedia Production) also take this faculty\'s modules, choose it below.' : undefined}>
         <form onSubmit={save} className="space-y-5">
           <TextField label="Name" required autoFocus inputClassName="uppercase" value={name} onChange={e => setName(e.target.value)}
             placeholder={modal?.kind === 'institution' ? 'e.g. KSP RWANDA' : 'e.g. PHOTOGRAPHY AND GRAPHIC DESIGN'} />
           {modal?.kind !== 'institution' && (
-            <SelectField label="Belongs to faculty" value={parent} onChange={e => setParent(e.target.value)}
-              options={[{ value: '', label: '— None (this is a faculty) —' }, ...tops.filter(t => t.id !== modal?.item?.id).map(t => t.name)]}
-              hint={modal?.item && departmentsOf(faculties, modal.item.name).length ? 'This faculty has departments, so it should stay top level.' : undefined} />
+            <SelectField label="Also taught to a combined faculty" value={parent} onChange={e => setParent(e.target.value)}
+              options={[{ value: '', label: '— None —' }, ...tops.filter(t => t.id !== modal?.item?.id).map(t => t.name)]}
+              hint={modal?.item && departmentsOf(faculties, modal.item.name).length ? 'This is a combined faculty (it includes others), so it should not be included in another one.' : 'Example: Filmmaking and Video Production → Multimedia Production.'} />
           )}
           <button type="submit" disabled={saving} className="btn-primary w-full py-3.5">{saving ? 'Saving…' : 'Save'}</button>
         </form>
