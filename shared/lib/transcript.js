@@ -8,6 +8,7 @@ import autoTable from 'jspdf-autotable'
 import QRCode from 'qrcode'
 import logoUrl from '../brand/logo-full.png'
 import { summarise, cumulative, gradeComment, groupCourses, GRADE_SCALE, PASS_MARK } from './grading'
+import { programmeStatus, statusWording, STATUS_STYLE } from './completion'
 
 const C = {
   ink: [17, 24, 22],
@@ -82,10 +83,20 @@ export async function buildTranscript(records, opts = {}) {
   // ---------- trainee details ----------
   const faculties = [...new Set(records.map(r => r.faculty).filter(Boolean))]
   const institutions = [...new Set(records.map(r => r.institution).filter(Boolean))]
+  // Completion status per programme (requires opts.faculties with the
+  // required modules set by the Super Admin).
+  const facultyList = opts.faculties || []
+  const statusOf = r => {
+    const st = programmeStatus(r, facultyList)
+    return { st, words: statusWording(st, name, r.faculty) }
+  }
+  const labelled = records.map(r => ({ faculty: r.faculty, label: statusOf(r).words?.label })).filter(x => x.label)
+  const statusSummary = labelled.map(x => (records.length > 1 ? `${x.faculty}: ${x.label}` : x.label)).join('; ')
+
   const detail = [
     ['Trainee', name || '—', 'Registration no.', reg || '—'],
     ['Gender', first.gender || '—', 'Institution', institutions.join(', ') || '—'],
-    ['Programmes', faculties.join(', ') || '—', 'Records', String(records.length)],
+    ['Programmes', faculties.join(', ') || '—', 'Status', statusSummary || '—'],
   ]
   autoTable(pdf, {
     startY: 38,
@@ -144,6 +155,23 @@ export async function buildTranscript(records, opts = {}) {
       },
     })
     y = pdf.lastAutoTable.finalY + 7
+
+    // Completion statement for this programme.
+    const { st, words } = statusOf(r)
+    if (words) {
+      const color = STATUS_STYLE[st.status].pdf
+      pdf.setFont('helvetica', 'normal').setFontSize(8.8)
+      const lines = pdf.splitTextToSize(words.text, W - 2 * M - 12)
+      const h = 9 + lines.length * 4.2
+      if (y + h > H - 22) { pdf.addPage(); y = 20 }
+      pdf.setFillColor(...color)
+      pdf.rect(M, y - 2, 1.6, h, 'F')
+      pdf.setFont('helvetica', 'bold').setFontSize(9.5).setTextColor(...color)
+      pdf.text(words.title, M + 6, y + 3)
+      pdf.setFont('helvetica', 'normal').setFontSize(8.8).setTextColor(...C.ink)
+      pdf.text(lines, M + 6, y + 8.5)
+      y += h + 5
+    }
   }
 
   // ---------- cumulative summary ----------

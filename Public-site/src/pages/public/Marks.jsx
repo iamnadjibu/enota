@@ -11,6 +11,7 @@ import { useToast } from '@shared/ui/feedback'
 import { TextField, SelectField } from '@shared/ui/forms'
 import { useFaculties, useInstitutions } from '@shared/lib/useCatalog'
 import { summarise, cumulative, gradeComment, gradeLabel, groupCourses, PASS_MARK } from '@shared/lib/grading'
+import { programmeStatus, statusWording, STATUS_STYLE } from '@shared/lib/completion'
 
 const normalise = v => v.replace(/\s+/g, '').toUpperCase()
 
@@ -33,6 +34,7 @@ export default function Marks() {
   const [downloading, setDownloading] = useState(false)
   const [showClaim, setShowClaim] = useState(false)
   const toast = useToast()
+  const { faculties } = useFaculties()
 
   const search = async (raw) => {
     const reg = normalise(raw)
@@ -61,7 +63,7 @@ export default function Marks() {
 
   const download = async () => {
     setDownloading(true)
-    try { await (await import('@shared/lib/transcript')).downloadTranscript(results); toast.success('Transcript downloaded.') }
+    try { await (await import('@shared/lib/transcript')).downloadTranscript(results, { faculties }); toast.success('Transcript downloaded.') }
     catch (err) { toast.fail(err, 'The transcript could not be created. Please try again.') }
     finally { setDownloading(false) }
   }
@@ -177,6 +179,19 @@ export default function Marks() {
                         <span className="px-3 py-1 rounded-lg bg-accent/10 text-accent font-bold">{s.average.toFixed(1)}% · {s.grade}</span>
                       </div>
                     </div>
+                    {(() => {
+                      const st = programmeStatus(r, faculties)
+                      const w = statusWording(st, `${r.firstName} ${r.lastName}`.trim(), r.faculty)
+                      if (!w) return null
+                      return (
+                        <div className="px-5 sm:px-6 pt-4">
+                          <div className={`rounded-2xl border p-4 ${STATUS_STYLE[st.status].badge}`}>
+                            <p className="font-semibold text-sm mb-1">{w.label}</p>
+                            <p className="text-sm text-ink/85 leading-relaxed">{w.text}</p>
+                          </div>
+                        </div>
+                      )
+                    })()}
                     {groupCourses(r).map(g => (
                       <div key={g.title || 'all'}>
                         {g.title && (

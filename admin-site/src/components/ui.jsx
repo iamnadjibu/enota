@@ -1,4 +1,5 @@
 import React from 'react'
+import { createPortal } from 'react-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { ChevronLeft, ChevronRight, X } from 'lucide-react'
 
@@ -78,7 +79,9 @@ export const stagger = {
 }
 
 export function Modal({ open, onClose, title, subtitle, wide, children }) {
-  return (
+  // Rendered into <body> so page transitions (which use transforms) and the
+  // sticky header can never sit on top of the dialog.
+  return createPortal(
     <AnimatePresence>
       {open && (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-6" onKeyDown={e => e.key === 'Escape' && onClose()}>
@@ -99,6 +102,7 @@ export function Modal({ open, onClose, title, subtitle, wide, children }) {
           </motion.div>
         </div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body,
   )
 }

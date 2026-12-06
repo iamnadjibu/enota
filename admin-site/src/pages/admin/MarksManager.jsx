@@ -15,6 +15,7 @@ import { useFaculties, useInstitutions } from '@shared/lib/useCatalog'
 import { visibleScope, asList, recordScope } from '@shared/lib/faculties'
 import { sectionFromCatalog } from '@shared/lib/matching'
 import { calculateGrade, buildMarkRecord, toScore } from '@shared/lib/grading'
+import { programmeStatus, statusWording, STATUS_STYLE } from '@shared/lib/completion'
 import { toCSV, downloadCSV } from '@shared/lib/csv'
 import { PageHeader, EmptyState, TableSkeleton, Pagination, usePagination, Modal } from '../../components/ui'
 
@@ -178,7 +179,7 @@ export default function MarksManager() {
     setBusyReg(m.regNumber)
     try {
       const all = marks.filter(x => (x.regNumber || '').toUpperCase() === (m.regNumber || '').toUpperCase())
-      await (await import('@shared/lib/transcript')).downloadTranscript(all.length ? all : [m])
+      await (await import('@shared/lib/transcript')).downloadTranscript(all.length ? all : [m], { faculties })
     } catch (err) { toast.fail(err, 'Could not create the transcript.') } finally { setBusyReg(null) }
   }
 
@@ -282,6 +283,15 @@ export default function MarksManager() {
                     <td className="p-4">
                       <p className="text-sm font-medium">{m.faculty}</p>
                       <p className="text-xs text-subtle truncate max-w-[260px]">{Object.keys(m.marks || {}).join(', ')}</p>
+                      {(() => {
+                        const st = programmeStatus(m, faculties)
+                        const w = statusWording(st, '', m.faculty)
+                        return w ? (
+                          <span title={w.text} className={`inline-block mt-1 px-2 py-0.5 rounded-full border text-[11px] font-semibold ${STATUS_STYLE[st.status].badge}`}>
+                            {w.label}{st.status === 'in-progress' ? ` · ${st.done}/${st.total}` : ''}
+                          </span>
+                        ) : null
+                      })()}
                     </td>
                     <td className="p-4 text-center font-bold text-accent">{m.averageMarks}%</td>
                     <td className="p-4 text-center">
