@@ -39,3 +39,8 @@ test('no required modules set: no status', () => {
   assert.equal(programmeStatus({ faculty: 'AI FILMMAKING', marks: { X: 90 } }, faculties).status, 'none')
   assert.equal(statusWording({ status: 'none' }, 'x', 'y'), null)
 })
+
+test('abbreviations stay in capitals in the wording', () => {
+  const st = { status: 'in-progress', done: 1, total: 2, missing: ['AI VIDEO GENERATION'] }
+  assert.match(statusWording(st, 'X', 'AI FILMMAKING').text, /required modules of AI Filmmaking\. Outstanding: AI Video Generation\./)
+})
