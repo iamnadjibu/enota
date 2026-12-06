@@ -159,3 +159,67 @@ export function mergeMarks({ rowMarks, courses, target, choices = {}, sheetFacul
   }
   return { marks, sections }
 }
+
+/** Faculty that teaches a module, from the course catalogue ('' if unknown). */
+export function courseFaculty(catalog, course) {
+  return sectionFromCatalog(catalog, (course || '').toUpperCase(), '')
+}
+
+/**
+ * Faculty proposed for a NEW record when a row's modules come from several
+ * faculties: the single faculty, or the combined faculty that includes all
+ * of them (e.g. Filmmaking + Photography → Multimedia Production), else ''.
+ */
+export function proposeRecordFaculty(groupFaculties, faculties) {
+  const list = [...new Set(groupFaculties.filter(Boolean))]
+  if (list.length === 1) return list[0]
+  const parents = list.map(f => faculties.find(x => x.name === f)?.parent || '')
+  const combined = parents[0]
+  if (combined && parents.every(p => p === combined)) return combined
+  if (list.includes(combined) && parents.filter(Boolean).every(p => p === combined)) return combined
+  return ''
+}
+
+export const SEPARATE = '__SEPARATE__'
+
+/**
+ * Where one imported row's marks will be written.
+ * Modules are grouped by the faculty that teaches them; each group goes to
+ * the trainee's existing record for that faculty (or the combined record
+ * that includes it). Groups without an existing record go to ONE new record
+ * in `newRecordFaculty`, or to one new record per faculty when it is
+ * SEPARATE (or unknown).
+ * @returns {{ target: object|null, recordFaculty: string, groups: {faculty, courses}[] }[]}
+ */
+export function planRow({ rowMarks, courses, trainee, faculties, facultyOf, newRecordFaculty }) {
+  const groups = new Map()
+  for (const c of courses) {
+    if (!filled(rowMarks[c])) continue
+    const f = facultyOf(c)
+    if (!groups.has(f)) groups.set(f, [])
+    groups.get(f).push(c)
+  }
+  const writes = new Map()
+  for (const [faculty, list] of groups) {
+    const target = findTargetRecord(trainee, faculty, faculties)
+    const recordFaculty = target ? target.faculty
+      : (newRecordFaculty && newRecordFaculty !== SEPARATE ? newRecordFaculty : faculty)
+    const key = target ? `t:${target.id}` : `n:${recordFaculty}`
+    if (!writes.has(key)) writes.set(key, { target, recordFaculty, groups: [] })
+    writes.get(key).groups.push({ faculty, courses: list })
+  }
+  return [...writes.values()]
+}
+
+/** Apply all groups of one write, in order, onto its target. */
+export function mergeWrite(write, { rowMarks, choices = {}, catalog = [] }) {
+  let state = write.target ? { ...write.target } : { marks: {}, sections: {} }
+  for (const g of write.groups) {
+    const { marks, sections } = mergeMarks({
+      rowMarks, courses: g.courses, target: state, choices,
+      sheetFaculty: g.faculty, recordFaculty: write.recordFaculty, catalog,
+    })
+    state = { ...state, marks, sections }
+  }
+  return { marks: state.marks, sections: state.sections }
+}

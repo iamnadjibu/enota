@@ -12,6 +12,7 @@ const faculties = [
   { name: 'AI FILMMAKING', parent: '' },
 ]
 const FVP = 'FILMMAKING AND VIDEO PRODUCTION'
+const PGD = 'PHOTOGRAPHY AND GRAPHIC DESIGN'
 const MM = 'MULTIMEDIA PRODUCTION'
 
 const records = [
@@ -84,4 +85,51 @@ test('a Multimedia sheet takes module faculties from the course catalogue', () =
   const catalog = [{ title: 'LIGHTING', tags: ['PHOTOGRAPHY AND GRAPHIC DESIGN'], faculties: ['PHOTOGRAPHY AND GRAPHIC DESIGN', MM] }]
   const m = mergeMarks({ rowMarks: { LIGHTING: 77 }, courses: ['LIGHTING'], target: null, sheetFaculty: MM, recordFaculty: MM, catalog })
   assert.equal(m.sections.LIGHTING, 'PHOTOGRAPHY AND GRAPHIC DESIGN')
+})
+
+// ---- "All faculties" import ----
+import { planRow, mergeWrite, proposeRecordFaculty, courseFaculty, SEPARATE } from '../../shared/lib/matching.js'
+
+const catalog = [
+  { title: 'FILMMAKING', tags: [FVP] }, { title: 'VIDEO EDITING', tags: [FVP] },
+  { title: 'PHOTOGRAPHY BASICS', tags: [PGD] }, { title: 'PROMPTING', tags: ['AI FILMMAKING'] },
+]
+const facultyOf = c => courseFaculty(catalog, c)
+
+test('modules are matched to the faculty that teaches them', () => {
+  assert.equal(facultyOf('VIDEO EDITING'), FVP)
+  assert.equal(facultyOf('UNKNOWN MODULE'), '')
+})
+
+test('a combined faculty is proposed for new trainees spanning its faculties', () => {
+  assert.equal(proposeRecordFaculty([FVP, PGD], faculties), MM)
+  assert.equal(proposeRecordFaculty([FVP], faculties), FVP)
+  assert.equal(proposeRecordFaculty([FVP, 'AI FILMMAKING'], faculties), '')
+})
+
+test('Multimedia trainee: Filmmaking and Photography modules go to ONE record', () => {
+  const writes = planRow({ rowMarks: { FILMMAKING: 81, 'PHOTOGRAPHY BASICS': 90 }, courses: ['FILMMAKING', 'PHOTOGRAPHY BASICS'],
+    trainee: index.byReg.get('KSP001'), faculties, facultyOf })
+  assert.equal(writes.length, 1)
+  assert.equal(writes[0].target.id, 'r1')
+  const m = mergeWrite(writes[0], { rowMarks: { FILMMAKING: 81, 'PHOTOGRAPHY BASICS': 90 }, choices: { 'PHOTOGRAPHY BASICS': 'incoming' } })
+  assert.deepEqual(m.marks, { 'PHOTOGRAPHY BASICS': 90, FILMMAKING: 81 })
+  assert.equal(m.sections.FILMMAKING, FVP)
+})
+
+test('trainee in two unrelated faculties gets each module in the right record', () => {
+  const writes = planRow({ rowMarks: { PROMPTING: 95, FILMMAKING: 70 }, courses: ['PROMPTING', 'FILMMAKING'],
+    trainee: index.byReg.get('KSP003'), faculties, facultyOf, newRecordFaculty: SEPARATE })
+  assert.equal(writes.length, 2)
+  assert.equal(writes.find(w => w.target)?.target.id, 'r3')
+  assert.equal(writes.find(w => !w.target).recordFaculty, FVP)
+})
+
+test('new trainee: chosen faculty receives all modules in one record', () => {
+  const writes = planRow({ rowMarks: { FILMMAKING: 70, 'PHOTOGRAPHY BASICS': 60 }, courses: ['FILMMAKING', 'PHOTOGRAPHY BASICS'],
+    trainee: null, faculties, facultyOf, newRecordFaculty: MM })
+  assert.equal(writes.length, 1)
+  assert.equal(writes[0].recordFaculty, MM)
+  const m = mergeWrite(writes[0], { rowMarks: { FILMMAKING: 70, 'PHOTOGRAPHY BASICS': 60 } })
+  assert.deepEqual(m.sections, { FILMMAKING: FVP, 'PHOTOGRAPHY BASICS': PGD })
 })

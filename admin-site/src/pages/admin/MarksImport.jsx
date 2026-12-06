@@ -13,10 +13,11 @@ import { useFaculties, useInstitutions } from '@shared/lib/useCatalog'
 import { visibleScope, asList, recordScope } from '@shared/lib/faculties'
 import { buildMarkRecord, calculateGrade, toScore, summarise } from '@shared/lib/grading'
 import { extractMarks, aiErrorMessage, ACCEPTED } from '../../lib/aiImport'
-import { buildTraineeIndex, analyseRow, findTargetRecord, scoreConflicts, mergeMarks, normReg } from '@shared/lib/matching'
+import { buildTraineeIndex, analyseRow, scoreConflicts, normReg, planRow, mergeWrite, courseFaculty, proposeRecordFaculty, SEPARATE } from '@shared/lib/matching'
 import { PageHeader } from '../../components/ui'
 
 const STEPS = ['Reading the file', 'Finding trainees and courses', 'Checking scores']
+const ALL = '__ALL__'
 
 export default function MarksImport() {
   const { isSuperAdmin, userData } = useAuth()
@@ -42,6 +43,10 @@ export default function MarksImport() {
   // Admin decisions: identity[rowKey] and choices[rowKey][course]
   const [identity, setIdentity] = useState({})
   const [choices, setChoices] = useState({})
+  // "All faculties" mode: faculty of each module column, and the faculty of
+  // new records per row.
+  const [colFaculty, setColFaculty] = useState({})
+  const [newFaculty, setNewFaculty] = useState({})
   const [result, setResult] = useState(null)
 
   const scope = useMemo(
@@ -54,7 +59,8 @@ export default function MarksImport() {
   // Course catalogue of the chosen faculty (for names and module faculties).
   useEffect(() => {
     if (!faculty) return
-    return onSnapshot(query(collection(db, 'courses'), where('faculties', 'array-contains', faculty)),
+    const q = faculty === ALL ? collection(db, 'courses') : query(collection(db, 'courses'), where('faculties', 'array-contains', faculty))
+    return onSnapshot(q,
       s => setCatalog(s.docs.map(d => ({ id: d.id, ...d.data() }))), () => {})
   }, [faculty])
   const knownCourses = useMemo(() => [...new Set(catalog.map(c => c.title).filter(Boolean))], [catalog])
@@ -79,13 +85,14 @@ export default function MarksImport() {
     setError(''); setPhase('extracting'); setStep(0)
     const timer = setInterval(() => setStep(s => Math.min(s + 1, STEPS.length - 1)), 2500)
     try {
-      const { students, warnings: w } = await extractMarks(file, { faculty, knownCourses, note })
+      const { students, warnings: w } = await extractMarks(file, { faculty: faculty === ALL ? 'several faculties (match each module to the known course names)' : faculty, knownCourses, note })
       if (!students.length) throw new Error('No trainees were found in this file.')
       const allCourses = [...new Set(students.flatMap(s => Object.keys(s.marks)))]
       setCourses(allCourses)
       // Gender stays empty when the sheet does not state it; never guess.
       setRows(students.map((s, i) => ({ ...s, key: i, include: true, gender: s.gender || '' })))
-      setIdentity({}); setChoices({})
+      setIdentity({}); setChoices({}); setNewFaculty({})
+      setColFaculty(Object.fromEntries(allCourses.map(c => [c, courseFaculty(catalog, c)])))
       setWarnings(w)
       setPhase('review')
       toast.success(`Found ${students.length} trainees and ${allCourses.length} courses. Review before saving.`)
@@ -108,6 +115,8 @@ export default function MarksImport() {
     const n = newName.trim().toUpperCase()
     if (!n || n === oldName) return false
     setCourses(cs => cs.includes(n) ? cs.filter(c => c !== oldName) : cs.map(c => c === oldName ? n : c))
+    // Keep the column's faculty: a known course name brings its own faculty.
+    setColFaculty(m => ({ ...m, [n]: m[n] || courseFaculty(catalog, n) || m[oldName] || '' }))
     setRows(rs => rs.map(r => {
       const m = { ...r.marks }
       if (oldName in m) {
@@ -139,10 +148,16 @@ export default function MarksImport() {
       else if (decision !== 'new') needsDecision = true
     }
     const reg = trainee ? trainee.reg : normReg(r.regNumber)
-    const target = findTargetRecord(trainee, faculty, faculties)
-    const conflicts = scoreConflicts(r.marks, target, courses)
+    // Which faculty teaches each module, and where each group of modules goes.
+    const facultyOf = c => (faculty === ALL ? colFaculty[c] || '' : faculty)
+    const groupFaculties = [...new Set(courses.filter(c => r.marks[c] !== undefined && r.marks[c] !== '').map(facultyOf))]
+    const proposed = proposeRecordFaculty(groupFaculties, faculties)
+    const chosenNew = newFaculty[r.key] ?? (proposed || SEPARATE)
+    const writes = planRow({ rowMarks: r.marks, courses, trainee, faculties, facultyOf, newRecordFaculty: chosenNew })
+    const target = writes.find(w => w.target)?.target || null
+    const conflicts = writes.flatMap(w => (w.target ? scoreConflicts(r.marks, w.target, w.groups.flatMap(g => g.courses)).map(c => ({ ...c, faculty: w.target.faculty })) : []))
     const unresolved = conflicts.filter(c => !choices[r.key]?.[c.course])
-    return { analysis: a, decision, trainee, target, reg, conflicts, unresolved, needsDecision, blocker }
+    return { analysis: a, decision, trainee, target, writes, groupFaculties, proposed, chosenNew, reg, conflicts, unresolved, needsDecision, blocker }
   }
   const resolved = new Map(rows.map(r => [r.key, resolve(r)]))
 
@@ -162,6 +177,7 @@ export default function MarksImport() {
     if (x.needsDecision) p.push('Confirm who this is')
     if (x.blocker) p.push(x.blocker)
     if (x.unresolved.length) p.push(`Choose official score (${x.unresolved.length})`)
+    if (faculty === ALL && x.groupFaculties.includes('')) p.push('Choose the faculty of each module')
     const scored = courses.filter(c => r.marks[c] !== undefined && r.marks[c] !== '')
     if (!scored.length) p.push('No scores')
     if (scored.some(c => toScore(r.marks[c]) === null || Number(r.marks[c]) > 100 || Number(r.marks[c]) < 0)) p.push('Score out of range')
@@ -178,14 +194,15 @@ export default function MarksImport() {
 
   const included = rows.filter(r => r.include)
   const blocking = included.filter(r => problems(r).length)
-  const updates = included.filter(r => resolved.get(r.key).target)
+  const updates = included.filter(r => resolved.get(r.key).trainee)
+  const unknownColumns = faculty === ALL ? courses.filter(c => !colFaculty[c]) : []
   const toDecide = included.filter(r => { const x = resolved.get(r.key); return x.needsDecision || x.unresolved.length })
   const totalConflicts = included.reduce((n, r) => n + resolved.get(r.key).conflicts.length, 0)
 
   const deploy = async () => {
     if (blocking.length) return toast.error(`Fix ${blocking.length} highlighted row(s) or untick them first.`)
     const ok = await confirm({
-      title: `Save ${included.length} records to ${faculty}?`,
+      title: `Save marks for ${included.length} trainees${faculty === ALL ? ' across all faculties' : ` to ${faculty}`}?`,
       message: <>
         <p>{included.length - updates.length} new record(s) will be created{updates.length ? <> and <strong>{updates.length}</strong> existing trainee record(s) updated: missing courses are filled in and the scores you chose are kept as official</> : ''}.</p>
         <p className="mt-2">Trainees can see these marks on the public marks page straight away.</p>
@@ -204,28 +221,26 @@ export default function MarksImport() {
         let c = 0, u = 0
         included.slice(i, i + 400).forEach(r => {
           const x = resolved.get(r.key)
-          const target = x.target
-          const recordFaculty = target?.faculty || faculty
-          const { marks, sections } = mergeMarks({
-            rowMarks: r.marks, courses, target, choices: choices[r.key] || {},
-            sheetFaculty: faculty, recordFaculty, catalog,
-          })
-          // Existing trainees keep the name saved in the database unless the
-          // admin chose the name from the sheet.
-          const keepDbName = x.trainee && x.decision !== 'use-sheet'
-          const source = keepDbName ? (target || x.trainee) : r
-          const data = {
-            firstName: (source.firstName || '').trim(), lastName: (source.lastName || '').trim(), regNumber: x.reg,
-            gender: r.gender || target?.gender || x.trainee?.gender || '',
-            faculty: recordFaculty,
-            faculties: recordScope(faculties, recordFaculty, Object.values(sections)),
-            institution: target?.institution || institution,
-            ...buildMarkRecord({ marks }, Object.keys(marks)),
-            sections,
-            updatedAt: now, importedFrom: file?.name || 'AI import',
+          for (const w of x.writes) {
+            const target = w.target
+            const { marks, sections } = mergeWrite(w, { rowMarks: r.marks, choices: choices[r.key] || {}, catalog })
+            // Existing trainees keep the name saved in the database unless the
+            // admin chose the name from the sheet.
+            const keepDbName = x.trainee && x.decision !== 'use-sheet'
+            const source = keepDbName ? (target || x.trainee) : r
+            const data = {
+              firstName: (source.firstName || '').trim(), lastName: (source.lastName || '').trim(), regNumber: x.reg,
+              gender: r.gender || target?.gender || x.trainee?.gender || '',
+              faculty: w.recordFaculty,
+              faculties: recordScope(faculties, w.recordFaculty, Object.values(sections)),
+              institution: target?.institution || institution,
+              ...buildMarkRecord({ marks }, Object.keys(marks)),
+              sections,
+              updatedAt: now, importedFrom: file?.name || 'AI import',
+            }
+            if (target) { batch.update(doc(db, 'marks', target.id), data); u++ }
+            else { batch.set(doc(collection(db, 'marks')), { ...data, createdAt: now }); c++ }
           }
-          if (target) { batch.update(doc(db, 'marks', target.id), data); u++ }
-          else { batch.set(doc(collection(db, 'marks')), { ...data, createdAt: now }); c++ }
         })
         await batch.commit()
         created += c; updated += u
@@ -296,8 +311,11 @@ export default function MarksImport() {
             </div>
 
             <div className="lg:col-span-2 card p-6 space-y-5">
-              <SelectField label="Faculty that taught these modules" options={scope.length ? scope : [{ value: '', label: 'No faculties assigned' }]}
-                value={faculty} onChange={e => setFaculty(e.target.value)} hint={`Each row is compared with the ${index.trainees.length} trainees already saved, in every faculty.`} />
+              <SelectField label="Faculty that taught these modules" options={[
+                  ...(isSuperAdmin ? [{ value: ALL, label: 'All faculties — sort modules by faculty' }] : []),
+                  ...(scope.length ? scope : [{ value: '', label: 'No faculties assigned' }]),
+                ]}
+                value={faculty} onChange={e => setFaculty(e.target.value)} hint={faculty === ALL ? 'Each module is matched to the faculty that teaches it (from your course list); each trainee’s marks go to their right record.' : `Each row is compared with the ${index.trainees.length} trainees already saved, in every faculty.`} />
               <SelectField label="Institution" options={institutions.length ? institutions.map(i => i.name) : ['NAD CLASS']}
                 value={institution} onChange={e => setInstitution(e.target.value)} />
               <div>
@@ -392,10 +410,10 @@ export default function MarksImport() {
 
                       {x.conflicts.length > 0 && (
                         <div className="space-y-2">
-                          <p className="text-sm text-muted">Already saved with different scores in {x.target?.faculty}. Which score is official?</p>
+                          <p className="text-sm text-muted">Already saved with a different score. Which score is official?</p>
                           {x.conflicts.map(c => (
                             <div key={c.course} className="flex flex-col sm:flex-row sm:items-center gap-2">
-                              <span className="text-sm font-semibold sm:w-56">{c.course}</span>
+                              <span className="text-sm font-semibold sm:w-72">{c.course}<span className="block text-xs font-normal text-subtle">{c.faculty} record</span></span>
                               <div role="radiogroup" aria-label={`Official score for ${c.course}`} className="flex flex-wrap gap-2">
                                 {opt('existing', `Saved: ${c.existing}%`, choices[r.key]?.[c.course], v => choose(r.key, c.course, v))}
                                 {opt('incoming', `From this sheet: ${c.incoming}%`, choices[r.key]?.[c.course], v => choose(r.key, c.course, v))}
@@ -408,6 +426,12 @@ export default function MarksImport() {
                   )
                 })}
               </section>
+            )}
+
+            {unknownColumns.length > 0 && (
+              <div className="card p-4 border-amber-400/40 text-sm">
+                <span className="font-semibold text-amber-200">Choose the faculty for {unknownColumns.length} module(s)</span> not found in your course list: {unknownColumns.join(', ')}. Use the selector under each column name.
+              </div>
             )}
 
             <div className="card overflow-hidden">
@@ -427,6 +451,14 @@ export default function MarksImport() {
                               className="bg-transparent border-b border-dashed border-white/20 focus:border-accent outline-none w-full font-semibold text-ink uppercase" />
                             <button onClick={() => removeCourse(c)} aria-label={`Remove course ${c}`} className="p-1 text-subtle hover:text-red-300"><X size={14} /></button>
                           </div>
+                          {faculty === ALL && (
+                            <select aria-label={`Faculty that teaches ${c}`} value={colFaculty[c] || ''}
+                              onChange={e => setColFaculty(m => ({ ...m, [c]: e.target.value }))}
+                              className={`mt-1.5 w-full bg-white/[0.04] border rounded-lg px-1.5 py-1 text-xs font-normal normal-case ${colFaculty[c] ? 'border-white/10 text-muted' : 'border-amber-400 text-amber-200'}`}>
+                              <option value="" className="bg-surface">Which faculty?</option>
+                              {faculties.map(f => <option key={f.name} value={f.name} className="bg-surface">{f.name}</option>)}
+                            </select>
+                          )}
                         </th>
                       ))}
                       <th scope="col" className="p-3 text-center">Avg / grade</th>
@@ -447,14 +479,25 @@ export default function MarksImport() {
                           <td className="p-3"><input aria-label="Last name" className={cell} value={r.lastName} onChange={e => update(r.key, { lastName: e.target.value })} /></td>
                           <td className="p-3">
                             <input aria-label="Registration number" className={`${cell} font-mono uppercase`} value={r.regNumber} onChange={e => update(r.key, { regNumber: e.target.value.replace(/\s+/g, '').toUpperCase() })} />
-                            {x.target ? (
-                              <p className="text-xs text-accent mt-1">Existing trainee · adds to {x.target.faculty === faculty ? 'their record' : `their ${x.target.faculty} record`}</p>
-                            ) : x.trainee ? (
-                              <p className="text-xs text-accent mt-1">Existing trainee · new {faculty} record</p>
-                            ) : x.needsDecision ? (
+                            {x.needsDecision ? (
                               <p className="text-xs text-amber-300 mt-1">Possible existing trainee — decide above</p>
                             ) : (
-                              <p className="text-xs text-subtle mt-1">New trainee</p>
+                              <div className="text-xs mt-1 space-y-0.5">
+                                <p className={x.trainee ? 'text-accent' : 'text-subtle'}>{x.trainee ? 'Existing trainee' : 'New trainee'}</p>
+                                {x.writes.map(w => (
+                                  <p key={(w.target?.id || 'n') + w.recordFaculty} className="text-muted">
+                                    → {w.target ? (w.target.faculty === faculty ? 'adds to their record' : `adds to their ${w.target.faculty} record`) : `new ${w.recordFaculty} record`}
+                                  </p>
+                                ))}
+                                {faculty === ALL && x.writes.some(w => !w.target) && x.groupFaculties.filter(Boolean).length > 1 && (
+                                  <select aria-label="Faculty of the new record" value={x.chosenNew}
+                                    onChange={e => setNewFaculty(m => ({ ...m, [r.key]: e.target.value }))}
+                                    className="mt-1 w-full bg-white/[0.04] border border-white/10 rounded-lg px-1.5 py-1 text-xs">
+                                    <option value={SEPARATE} className="bg-surface">One record per faculty</option>
+                                    {faculties.map(f => <option key={f.name} value={f.name} className="bg-surface">One {f.name} record{f.name === x.proposed ? ' (suggested)' : ''}</option>)}
+                                  </select>
+                                )}
+                              </div>
                             )}
                           </td>
                           <td className="p-3">
