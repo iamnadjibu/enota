@@ -13,8 +13,13 @@ import { app } from '../firebase'
 
 // Gemini model names change as Google retires versions. These are tried in
 // order; the first one Google accepts is remembered in this browser.
-// `gemini-flash-latest` always points at the current Flash model.
-const MODELS = ['gemini-flash-latest', 'gemini-3-flash', 'gemini-3-flash-preview', 'gemini-2.5-flash']
+// All are available on the Spark (no-cost) plan through the Gemini
+// Developer API. Legacy 1.x/2.x models are shut down.
+//  - gemini-3.8-flash: accurate, versatile; best for reading mark sheets
+//  - gemini-4-hydrogen: recommended flagship efficiency model
+//  - gemini-flash-latest: alias that always points at the current Flash model
+//  - gemini-3.5-flash-lite: fastest, last resort
+const MODELS = ['gemini-3.8-flash', 'gemini-4-hydrogen', 'gemini-flash-latest', 'gemini-3.5-flash-lite']
 const MODEL_KEY = 'enota.geminiModel'
 const MAX_BYTES = 15 * 1024 * 1024 // stay under the inline-data limit
 
