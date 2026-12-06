@@ -1,15 +1,16 @@
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   School, Building2, Plus, Edit2, Trash2, FolderTree, CornerDownRight, RefreshCw, Layers, Crown,
 } from 'lucide-react'
-import { collection, doc, addDoc, updateDoc, deleteDoc, getDocs, writeBatch, serverTimestamp } from 'firebase/firestore'
+import { collection, doc, addDoc, updateDoc, deleteDoc, getDocs, writeBatch, serverTimestamp, onSnapshot } from 'firebase/firestore'
 import { db } from '../../firebase'
 import { useAuth } from '../../context/AuthContext'
 import { useToast, useConfirm } from '@shared/ui/feedback'
 import { TextField, SelectField } from '@shared/ui/forms'
 import { useFaculties, useInstitutions } from '@shared/lib/useCatalog'
 import { topLevel, departmentsOf, expandScope, asList, recordScope } from '@shared/lib/faculties'
+import { requiredModulesFor } from '@shared/lib/completion'
 import { PageHeader, EmptyState, Modal } from '../../components/ui'
 
 export default function UniversityManager() {
@@ -23,6 +24,15 @@ export default function UniversityManager() {
   const [modal, setModal] = useState(null) // { kind, item?, parent? }
   const [name, setName] = useState('')
   const [parent, setParent] = useState('')
+  const [required, setRequired] = useState([])
+  const [extraModule, setExtraModule] = useState('')
+  const [courses, setCourses] = useState([])
+
+  // Course catalogue, to pick each faculty's required modules from.
+  useEffect(() => {
+    if (!isSuperAdmin) return
+    return onSnapshot(collection(db, 'courses'), s => setCourses(s.docs.map(d => d.data())), () => {})
+  }, [isSuperAdmin])
   const [saving, setSaving] = useState(false)
   const [syncing, setSyncing] = useState(false)
 
@@ -35,6 +45,8 @@ export default function UniversityManager() {
     setModal({ kind, item })
     setName(item?.name || '')
     setParent(item?.parent ?? parentName)
+    setRequired(item?.requiredModules || [])
+    setExtraModule('')
   }
 
   const save = async e => {
@@ -47,7 +59,7 @@ export default function UniversityManager() {
     if (col === 'faculties' && parent === n) return toast.error('A faculty cannot include itself.')
     setSaving(true)
     try {
-      const data = col === 'faculties' ? { name: n, parent: parent || '' } : { name: n }
+      const data = col === 'faculties' ? { name: n, parent: parent || '', requiredModules: [...new Set(required.map(m => m.trim().toUpperCase()).filter(Boolean))] } : { name: n }
       if (modal.item) {
         await updateDoc(doc(db, col, modal.item.id), { ...data, updatedAt: serverTimestamp() })
         if (modal.item.name !== n) toast.info('Renamed. Records that used the old name keep it — update them or re-sync links if needed.', { duration: 8000 })
@@ -126,7 +138,13 @@ export default function UniversityManager() {
       {depth ? <CornerDownRight size={18} className="text-subtle shrink-0" aria-hidden="true" /> : <School size={20} className="text-accent shrink-0" aria-hidden="true" />}
       <div className="flex-1 min-w-0">
         <p className="font-semibold truncate">{item.name}</p>
-        <p className="text-xs text-subtle">{depth ? `Faculty · its modules are also taken by ${item.parent} trainees` : departmentsOf(faculties, item.name).length ? `Combined faculty · includes ${departmentsOf(faculties, item.name).length} faculties` : 'Faculty'}</p>
+        <p className="text-xs text-subtle">
+          {depth ? `Faculty · its modules are also taken by ${item.parent} trainees` : departmentsOf(faculties, item.name).length ? `Combined faculty · includes ${departmentsOf(faculties, item.name).length} faculties` : 'Faculty'}
+          {' · '}
+          {requiredModulesFor(faculties, item.name).length
+            ? <span className="text-accent">{requiredModulesFor(faculties, item.name).length} required modules</span>
+            : <span className="text-amber-300">no required modules set</span>}
+        </p>
       </div>
       {!depth && (
         <button onClick={() => open('department', null, item.name)} className="btn-ghost text-sm hidden sm:inline-flex" aria-label={`Add a faculty included in ${item.name}`}>
@@ -197,6 +215,49 @@ export default function UniversityManager() {
               options={[{ value: '', label: '— None —' }, ...tops.filter(t => t.id !== modal?.item?.id).map(t => t.name)]}
               hint={modal?.item && departmentsOf(faculties, modal.item.name).length ? 'This is a combined faculty (it includes others), so it should not be included in another one.' : 'Example: Filmmaking and Video Production → Multimedia Production.'} />
           )}
+          {modal?.kind !== 'institution' && (() => {
+            const fname = name.trim().toUpperCase()
+            const isCombined = modal?.item && departmentsOf(faculties, modal.item.name).length > 0
+            const inherited = isCombined ? requiredModulesFor(faculties.filter(f => f.id !== modal.item.id), modal.item.name) : []
+            const offered = [...new Set(courses
+              .filter(c => asList(c.tags || c.faculties || c.faculty).includes(fname) || asList(c.faculties).includes(fname))
+              .map(c => (c.title || '').toUpperCase()).filter(Boolean))]
+            const all = [...new Set([...offered, ...required])].filter(m => !inherited.includes(m)).sort()
+            const toggle = m => setRequired(r => r.includes(m) ? r.filter(x => x !== m) : [...r, m])
+            return (
+              <fieldset className="space-y-3">
+                <legend className="field-label">Required modules</legend>
+                <p className="text-sm text-subtle -mt-1">A trainee has <strong className="text-ink">completed</strong> this faculty when every required module has a mark and their average is at least 50%. Leave empty to show no completion status.</p>
+                {isCombined && (
+                  <div>
+                    <p className="text-xs font-semibold text-subtle mb-1.5">Required automatically from the faculties it includes ({inherited.length})</p>
+                    <div className="flex flex-wrap gap-2">
+                      {inherited.length ? inherited.map(m => <span key={m} className="chip chip-on opacity-80 cursor-default">{m}</span>)
+                        : <span className="text-sm text-subtle">None yet — set required modules on each included faculty first.</span>}
+                    </div>
+                  </div>
+                )}
+                <div>
+                  {isCombined && <p className="text-xs font-semibold text-subtle mb-1.5">Extra modules required for {fname} only</p>}
+                  <div className="flex flex-wrap gap-2">
+                    {all.map(m => (
+                      <button key={m} type="button" role="checkbox" aria-checked={required.includes(m)} onClick={() => toggle(m)}
+                        className={`chip ${required.includes(m) ? 'chip-on' : 'chip-off'}`}>{m}</button>
+                    ))}
+                    {!all.length && <span className="text-sm text-subtle">No courses are linked to this faculty yet. Add one below, or create courses in Materials.</span>}
+                  </div>
+                </div>
+                <div className="flex gap-2">
+                  <input aria-label="Add a required module" placeholder="Add a module name" value={extraModule} className="field-input py-2.5"
+                    onChange={e => setExtraModule(e.target.value)}
+                    onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); const m = extraModule.trim().toUpperCase(); if (m && !required.includes(m)) setRequired(r => [...r, m]); setExtraModule('') } }} />
+                  <button type="button" className="btn-ghost border border-white/10 shrink-0"
+                    onClick={() => { const m = extraModule.trim().toUpperCase(); if (m && !required.includes(m)) setRequired(r => [...r, m]); setExtraModule('') }}>Add</button>
+                </div>
+                <p className="text-xs text-subtle">Module names must match the course names used in marks (e.g. FILMMAKING).</p>
+              </fieldset>
+            )
+          })()}
           <button type="submit" disabled={saving} className="btn-primary w-full py-3.5">{saving ? 'Saving…' : 'Save'}</button>
         </form>
       </Modal>

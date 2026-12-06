@@ -16,7 +16,7 @@
 
 export function normaliseFaculties(docs) {
   return docs
-    .map(d => ({ id: d.id, name: d.name, parent: d.parent || '' }))
+    .map(d => ({ id: d.id, name: d.name, parent: d.parent || '', requiredModules: d.requiredModules || [] }))
     .filter(f => f.name)
     .sort((a, b) => a.name.localeCompare(b.name))
 }

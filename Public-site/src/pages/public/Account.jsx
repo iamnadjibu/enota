@@ -9,11 +9,14 @@ import { useAuth } from '../../context/AuthContext'
 import { useToast } from '@shared/ui/feedback'
 import { asList } from '@shared/lib/faculties'
 import { cumulative, summarise } from '@shared/lib/grading'
+import { programmeStatus, statusWording, STATUS_STYLE } from '@shared/lib/completion'
+import { useFaculties } from '@shared/lib/useCatalog'
 import VerifyEmailCard from '../../components/VerifyEmailCard'
 
 export default function Account() {
   const { currentUser, userData, logout } = useAuth()
   const toast = useToast()
+  const { faculties } = useFaculties()
   const [records, setRecords] = useState(null)
   const [downloading, setDownloading] = useState(false)
 
@@ -71,7 +74,7 @@ export default function Account() {
 
   const download = async () => {
     setDownloading(true)
-    try { await (await import('@shared/lib/transcript')).downloadTranscript(records) } catch (err) { toast.fail(err, 'Could not create the transcript.') } finally { setDownloading(false) }
+    try { await (await import('@shared/lib/transcript')).downloadTranscript(records, { faculties }) } catch (err) { toast.fail(err, 'Could not create the transcript.') } finally { setDownloading(false) }
   }
 
   return (
@@ -141,6 +144,11 @@ export default function Account() {
                         <div className="min-w-0">
                           <p className="font-semibold truncate">{r.faculty}</p>
                           <p className="text-sm text-subtle">{s.total} courses · {s.passed} passed</p>
+                          {(() => {
+                            const st = programmeStatus(r, faculties)
+                            const w = statusWording(st, '', r.faculty)
+                            return w ? <span className={`inline-block mt-1.5 px-2.5 py-0.5 rounded-full border text-xs font-semibold ${STATUS_STYLE[st.status].badge}`}>{w.label}{st.status === 'in-progress' ? ` · ${st.done}/${st.total} modules` : ''}</span> : null
+                          })()}
                         </div>
                         <span className="px-3 py-1 rounded-lg bg-accent/10 text-accent font-bold shrink-0">{s.average.toFixed(1)}% · {s.grade}</span>
                       </li>
