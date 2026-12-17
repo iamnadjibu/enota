@@ -12,6 +12,7 @@ import { TextField, SelectField } from '@shared/ui/forms'
 import { useFaculties, useInstitutions } from '@shared/lib/useCatalog'
 import { summarise, cumulative, gradeComment, gradeLabel, groupCourses, PASS_MARK } from '@shared/lib/grading'
 import { programmeStatus, statusWording, STATUS_STYLE } from '@shared/lib/completion'
+import { regVariants, groupByReg, pickRegGroup } from '@shared/lib/regnumber'
 
 const normalise = v => v.replace(/\s+/g, '').toUpperCase()
 
@@ -29,7 +30,9 @@ export default function Marks() {
   const [params, setParams] = useSearchParams()
   const [regNumber, setRegNumber] = useState(params.get('reg') || '')
   const [loading, setLoading] = useState(false)
-  const [results, setResults] = useState(null) // null = not searched
+  const [groups, setGroups] = useState(null) // null = not searched; else [{ reg, records, exact }]
+  const [activeReg, setActiveReg] = useState('')
+  const [searched, setSearched] = useState('')
   const [error, setError] = useState('')
   const [downloading, setDownloading] = useState(false)
   const [showClaim, setShowClaim] = useState(false)
@@ -41,11 +44,19 @@ export default function Marks() {
     if (!reg) return
     setLoading(true); setError(''); setShowClaim(false)
     try {
-      const snap = await getDocs(query(collection(db, 'marks'), where('regNumber', '==', reg), limit(50)))
+      // Look up the number as typed and its other spellings (with or
+      // without the intake-year prefix, e.g. 26KSP0101998 / KSP0101998).
+      const snap = await getDocs(query(collection(db, 'marks'), where('regNumber', 'in', regVariants(reg)), limit(50)))
       const list = snap.docs.map(d => ({ id: d.id, ...d.data() }))
         .sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''))
-      setResults(list)
-      setParams(list.length ? { reg } : {}, { replace: true })
+      // Only one number is shown: the one typed when it has results,
+      // otherwise its other spelling.
+      const g = groupByReg(list, reg)
+      setGroups(g)
+      const chosen = pickRegGroup(g)?.reg || ''
+      setActiveReg(chosen)
+      setSearched(reg)
+      setParams(chosen ? { reg: chosen } : {}, { replace: true })
     } catch (err) {
       console.error(err)
       setError('We could not reach the results service. Check your connection and try again.')
@@ -58,6 +69,7 @@ export default function Marks() {
 
   const onSubmit = e => { e.preventDefault(); search(regNumber) }
 
+  const results = useMemo(() => (groups ? (groups.find(g => g.reg === activeReg)?.records || []) : null), [groups, activeReg])
   const cum = useMemo(() => results?.length ? cumulative(results) : null, [results])
   const person = results?.[0]
 
@@ -113,6 +125,7 @@ export default function Marks() {
                       <li>• The number matches your enrolment card exactly (e.g. <span className="font-mono text-accent">KSP0101998</span>).</li>
                       <li>• You typed the digit <span className="font-mono">0</span>, not the letter <span className="font-mono">O</span>, and <span className="font-mono">1</span>, not <span className="font-mono">I</span>.</li>
                       <li>• Your results may not be published yet — marks appear after your trainer submits them.</li>
+                      <li>• We searched both forms of the number, with and without the intake year (e.g. <span className="font-mono">26KSP0101998</span> and <span className="font-mono">KSP0101998</span>).</li>
                     </ul>
                   </div>
                 </div>
@@ -128,6 +141,13 @@ export default function Marks() {
 
           {results && results.length > 0 && (
             <motion.div key="res" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-6">
+              {/* The typed number had no results; its other spelling did. */}
+              {activeReg && searched && activeReg !== searched && (
+                <p role="status" className="text-sm text-muted bg-accent/5 border border-accent/15 rounded-2xl p-4">
+                  No results under <span className="font-mono text-ink">{searched}</span>. Showing results recorded as <span className="font-mono text-ink">{activeReg}</span>.
+                </p>
+              )}
+
               {/* Trainee summary */}
               <div className="card p-6 sm:p-8 flex flex-col md:flex-row md:items-center gap-6">
                 <div className="flex items-center gap-4 flex-1 min-w-0">
