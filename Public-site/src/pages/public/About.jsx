@@ -25,7 +25,7 @@ export default function About() {
         <motion.div {...fadeInUp} className="max-w-3xl mb-24">
           <h1 className="text-4xl md:text-6xl font-display font-extrabold mb-8 tracking-tight">About <span className="text-accent">Us</span></h1>
           <p className="text-xl text-white/70 leading-relaxed font-light">
-            Welcome to NEST Gates. Located in the heart of Rwanda, we are a creative and digital company dedicated to bringing visionary ideas to life — including the eNOTA Portal.
+            Welcome to NEST Gates. Located in the heart of Rwanda, we are a Digital Solutions Team — young, creative minds bringing digital solutions to businesses, organizations, schools and other institutions, including the eNOTA Portal.
           </p>
         </motion.div>
 

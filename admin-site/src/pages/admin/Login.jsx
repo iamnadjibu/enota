@@ -84,7 +84,7 @@ export default function Login() {
         <ArrowLeft size={16} /> Back to the public site
       </a>
       <p className="mt-4 text-xs text-subtle">
-        Developed by <a href="https://nestgates.site" target="_blank" rel="noopener noreferrer" className="hover:text-accent underline underline-offset-2">NEST Gates</a>
+        Designed and Developed by <a href="https://nestgates.site/" target="_blank" rel="noopener noreferrer" className="hover:text-accent underline underline-offset-2">NEST Gates</a>
       </p>
 
       <ForgotPasswordDialog open={showForgot} onClose={() => setShowForgot(false)} onSubmit={resetPassword} />

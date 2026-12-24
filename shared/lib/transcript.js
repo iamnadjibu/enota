@@ -382,7 +382,7 @@ export async function buildTranscript(records, opts = {}) {
     pdf.text(`Transcript no. ${ref}`, W / 2, H - 12.5, { align: 'center' })
     pdf.text(`Page ${p} of ${pages}`, W - M, H - 12.5, { align: 'right' })
     pdf.setFontSize(6.6).setTextColor(...C.faint)
-    pdf.text('Issued electronically by eNOTA Portal  ·  Developed by NEST Gates · nestgates.site', W / 2, H - 7.5, { align: 'center' })
+    pdf.text('Issued electronically by eNOTA Portal  ·  Designed and Developed by NEST Gates · nestgates.site', W / 2, H - 7.5, { align: 'center' })
     pdf.setFillColor(...C.brand)
     pdf.rect(0, H - 3, W, 3, 'F')
   }
@@ -392,7 +392,7 @@ export async function buildTranscript(records, opts = {}) {
     subject: `Academic transcript ${ref}`,
     author: 'eNOTA Portal',
     keywords: `transcript, ${reg}, ${ref}`,
-    creator: 'eNOTA Portal — developed by NEST Gates (nestgates.site)',
+    creator: 'eNOTA Portal — designed and developed by NEST Gates (nestgates.site)',
   })
   return pdf
 }

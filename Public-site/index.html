@@ -4,14 +4,13 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#06110E" />
-    <meta name="author" content="NEST Gates (https://nestgates.site)" />
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.json" />
 
-    <title>eNOTA Portal — NEST Gates</title>
-    <meta name="description" content="eNOTA Portal: check marks, download transcripts and access learning materials for Filmmaking, Video Production and Digital Arts trainees. Developed by NEST Gates." />
+    <title>eNOTA Portal</title>
+    <meta name="description" content="eNOTA Portal: check marks, download transcripts and access learning materials for Filmmaking, Video Production and Digital Arts trainees." />
 
     <!-- Open Graph / social previews -->
     <meta property="og:type" content="website" />
@@ -27,12 +26,62 @@
     <meta name="twitter:description" content="Track your progress, download transcripts and access materials in Filmmaking and Digital Arts." />
     <meta name="twitter:image" content="https://enotaportal.web.app/og-image.png" />
 
+    <!--
+      Structured data (Schema.org JSON-LD). Describes the eNOTA Portal website
+      and identifies NEST Gates as the team that designed and developed it
+      (WebSite.creator). The site's own name, description, Open Graph tags and
+      ownership are unchanged.
+    -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "WebSite",
+          "@id": "https://enotaportal.web.app/#website",
+          "url": "https://enotaportal.web.app/",
+          "name": "eNOTA Portal",
+          "description": "eNOTA Portal: check marks, download transcripts and access learning materials for Filmmaking, Video Production and Digital Arts trainees.",
+          "inLanguage": "en",
+          "creator": { "@id": "https://nestgates.site/#organization" }
+        },
+        {
+          "@type": "Organization",
+          "@id": "https://nestgates.site/#organization",
+          "name": "NEST Gates",
+          "url": "https://nestgates.site/",
+          "description": "NEST Gates is a Digital Solutions Team of young, creative minds bringing digital solutions to businesses, organizations, schools and other institutions.",
+          "knowsAbout": [
+            "Website design and development",
+            "Digital presence and SEO",
+            "Branding and graphic design",
+            "Software and digital solutions"
+          ],
+          "areaServed": [
+            { "@type": "Country", "name": "Rwanda" },
+            { "@type": "Place", "name": "East Africa" }
+          ]
+        }
+      ]
+    }
+    </script>
+
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@500;600;700;800&display=swap" rel="stylesheet">
   </head>
   <body class="bg-[#06110E] text-white antialiased overflow-x-hidden">
-    <noscript>eNOTA Portal needs JavaScript enabled.</noscript>
+    <noscript>
+      <main style="max-width:40rem;margin:3rem auto;padding:0 1rem;font-family:Inter,system-ui,sans-serif;line-height:1.6">
+        <h1>eNOTA Portal</h1>
+        <p>Check marks, download transcripts and access learning materials for Filmmaking, Video Production and Digital Arts trainees.</p>
+        <p>This portal needs JavaScript enabled to show results and materials.</p>
+        <nav aria-label="Main">
+          <a href="/">Home</a> · <a href="/marks">Check marks</a> · <a href="/materials">Materials</a> · <a href="/about">About</a> · <a href="/contact">Contact</a>
+        </nav>
+        <p><small>Designed and Developed by <a href="https://nestgates.site/" target="_blank" rel="noopener noreferrer">NEST Gates</a></small></p>
+      </main>
+    </noscript>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
