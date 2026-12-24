@@ -105,7 +105,7 @@ export default function Register() {
                     hint="We'll send a link to confirm it." value={form.email} onChange={e => set('email', e.target.value)} />
 
                   <ChipSelect label="Your faculties" options={chipOptions(faculties)} value={form.faculty} onChange={v => set('faculty', v)}
-                    hint="Tap every faculty you're enrolled in. Multimedia Production trainees: choose Multimedia Production — it already includes the modules you take with the other faculties." />
+                    hint="Tap every faculty you're enrolled in. Multimedia Production trainees: choose Multimedia Production, as it already includes the modules you take with the other faculties." />
 
                   <SelectField label="Institution" icon={Building2}
                     options={institutions.length ? institutions.map(i => i.name) : [{ value: '', label: 'Loading…' }]}

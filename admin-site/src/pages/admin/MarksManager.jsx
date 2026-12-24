@@ -217,7 +217,7 @@ export default function MarksManager() {
     const { headers, rows } = reportRows()
     const pdf = new jsPDF({ orientation: headers.length > 7 ? 'landscape' : 'portrait', unit: 'mm', format: 'a4' })
     pdf.setFont('helvetica', 'bold').setFontSize(15).setTextColor(3, 95, 64)
-    pdf.text('eNOTA Portal — Marks report', 14, 16)
+    pdf.text('eNOTA Portal · Marks report', 14, 16)
     pdf.setFont('helvetica', 'normal').setFontSize(9).setTextColor(92, 107, 101)
     pdf.text(`${facultyFilter === 'All' ? 'All faculties' : facultyFilter} · ${rows.length} records · ${new Date().toLocaleDateString('en-GB')}`, 14, 22)
     autoTable(pdf, {
@@ -375,7 +375,7 @@ export default function MarksManager() {
                   </div>
                 </div>
               ))}
-              {!availableCourses.length && !chosenCourses.length && <p className="text-sm text-subtle">No courses are set up for this faculty yet — add one below.</p>}
+              {!availableCourses.length && !chosenCourses.length && <p className="text-sm text-subtle">No courses are set up for this faculty yet. Add one below.</p>}
             </div>
             <div className="flex gap-2">
               <input aria-label="Add another course" placeholder="Add another course name" value={newCourse}

@@ -111,7 +111,7 @@ const fmtIso = iso => {
 export async function buildTranscript(records, opts = {}) {
   if (!records?.length) throw new Error('No records')
   const first = records[0]
-  const name = `${first.firstName || ''} ${first.lastName || ''}`.trim().toUpperCase() || '—'
+  const name = `${first.firstName || ''} ${first.lastName || ''}`.trim().toUpperCase() || 'NOT RECORDED'
   const reg = (first.regNumber || '').toUpperCase()
   const issued = new Date()
   const ref = docId(reg, issued)
@@ -188,10 +188,10 @@ export async function buildTranscript(records, opts = {}) {
       3: { fontStyle: 'bold' },
     },
     body: [
-      ['Full name', name, 'Registration no.', reg || '—'],
-      ['Gender', first.gender || '—', 'Transcript no.', ref],
-      ['Institution', institutions.join(', ') || '—', 'Date of issue', fmtDate(issued)],
-      ['Programme(s)', faculties.join('\n') || '—', 'Status', statusSummary || 'Results to date'],
+      ['Full name', name, 'Registration no.', reg || 'Not recorded'],
+      ['Gender', first.gender || 'Not recorded', 'Transcript no.', ref],
+      ['Institution', institutions.join(', ') || 'Not recorded', 'Date of issue', fmtDate(issued)],
+      ['Programme(s)', faculties.join('\n') || 'Not recorded', 'Status', statusSummary || 'Results to date'],
     ],
     didDrawPage: () => {},
   })
@@ -228,7 +228,7 @@ export async function buildTranscript(records, opts = {}) {
         ...(grouped && g.title
           ? [[{ content: g.title, colSpan: 5, styles: { fillColor: C.tint, textColor: C.brandMid, fontStyle: 'bold', fontSize: 7.8 } }]]
           : []),
-        ...g.courses.map(c => [String(++n), c.course, c.score === null ? '—' : c.score.toFixed(c.score % 1 ? 2 : 0), c.grade, c.passed ? 'Pass' : 'Fail']),
+        ...g.courses.map(c => [String(++n), c.course, c.score === null ? 'Pending' : c.score.toFixed(c.score % 1 ? 2 : 0), c.grade, c.passed ? 'Pass' : 'Fail']),
       ]),
       foot: [['', 'Programme average', s.average.toFixed(2), s.grade, `${s.passed} of ${s.total} passed`]],
       theme: 'grid',
@@ -310,7 +310,7 @@ export async function buildTranscript(records, opts = {}) {
     margin: { left: M, right: M },
     head: [GRADE_SCALE.map(g => g.grade)],
     body: [
-      GRADE_SCALE.map((g, i) => `${g.min}–${i === 0 ? 100 : GRADE_SCALE[i - 1].min - 1}`),
+      GRADE_SCALE.map((g, i) => `${g.min} to ${i === 0 ? 100 : GRADE_SCALE[i - 1].min - 1}`),
       GRADE_SCALE.map(g => g.label),
     ],
     theme: 'grid',
@@ -328,7 +328,7 @@ export async function buildTranscript(records, opts = {}) {
   font('normal').setFontSize(8.5).setTextColor(...C.ink)
   const cert = pdf.splitTextToSize(
     `This is to certify that the information above is a true and accurate record of the academic results of ${name} ` +
-    `(Registration no. ${reg || '—'}) as held in the eNOTA Portal on ${fmtDate(issued)}. This transcript is issued electronically; ` +
+    `(Registration no. ${reg || 'not recorded'}) as held in the eNOTA Portal on ${fmtDate(issued)}. This transcript is issued electronically; ` +
     'any alteration renders it invalid. Its authenticity can be confirmed at any time using the verification code below.',
     CW,
   )
@@ -362,7 +362,7 @@ export async function buildTranscript(records, opts = {}) {
   // ---------- end marker ----------
   font('semi').setFontSize(7.5).setTextColor(...C.faint)
   pdf.setCharSpace(1.5)
-  pdf.text('— END OF TRANSCRIPT —', W / 2, Math.min(y + 2, BOTTOM + 2), { align: 'center' })
+  pdf.text('END OF TRANSCRIPT', W / 2, Math.min(y + 2, BOTTOM + 2), { align: 'center' })
   pdf.setCharSpace(0)
 
   // ---------- watermark, footer and page numbers on every page ----------
@@ -388,11 +388,11 @@ export async function buildTranscript(records, opts = {}) {
   }
 
   pdf.setProperties({
-    title: `Official Academic Transcript — ${name} (${reg})`,
+    title: `Official Academic Transcript · ${name} (${reg})`,
     subject: `Academic transcript ${ref}`,
     author: 'eNOTA Portal',
     keywords: `transcript, ${reg}, ${ref}`,
-    creator: 'eNOTA Portal — designed and developed by NEST Gates (nestgates.site)',
+    creator: 'eNOTA Portal · Designed and Developed by NEST Gates (nestgates.site)',
   })
   return pdf
 }

@@ -67,9 +67,9 @@ export default function Account() {
   const cum = records?.length ? cumulative(records) : null
   const info = [
     [Mail, 'Email', currentUser.email],
-    [IdCard, 'Registration number', userData?.regNumber || '—'],
-    [GraduationCap, 'Faculties', asList(userData?.faculty).join(', ') || '—'],
-    [Building2, 'Institution', userData?.institution || '—'],
+    [IdCard, 'Registration number', userData?.regNumber || 'Not set'],
+    [GraduationCap, 'Faculties', asList(userData?.faculty).join(', ') || 'Not set'],
+    [Building2, 'Institution', userData?.institution || 'Not set'],
   ]
 
   const download = async () => {

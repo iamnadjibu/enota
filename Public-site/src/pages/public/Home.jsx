@@ -32,7 +32,7 @@ const reveal = {
 }
 
 const FEATURES = [
-  { icon: Search, title: 'Check marks instantly', text: 'Trainees, parents and partners can look up results with a registration number — no account needed.' },
+  { icon: Search, title: 'Check marks instantly', text: 'Trainees, parents and partners can look up results with a registration number, no account needed.' },
   { icon: FileCheck2, title: 'Official transcripts', text: 'Download a clean PDF transcript covering every faculty a trainee has studied, with a cumulative grade.' },
   { icon: QrCode, title: 'Verifiable anywhere', text: 'Each transcript carries a QR code that links back to the live record, so employers can confirm it in seconds.' },
   { icon: FolderTree, title: 'Materials by faculty', text: 'Course handouts, videos and exercises organised by faculty, only for enrolled trainees.' },
@@ -86,7 +86,7 @@ export default function Home() {
 
           <motion.p initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.65 }}
             className="text-lg sm:text-xl text-muted max-w-2xl mb-10 leading-relaxed">
-            Check marks, download verified transcripts and reach your course materials — all in one place for eNOTA trainees.
+            Check marks, download verified transcripts and reach your course materials, all in one place for eNOTA trainees.
           </motion.p>
 
           <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.85 }}

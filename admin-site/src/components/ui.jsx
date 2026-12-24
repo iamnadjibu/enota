@@ -60,7 +60,7 @@ export function Pagination({ page, pages, setPage, from, to, total, label = 'rec
   if (total === 0) return null
   return (
     <nav aria-label="Pagination" className="flex flex-col sm:flex-row items-center justify-between gap-3 px-2 pt-4 text-sm text-muted">
-      <p>Showing <span className="text-ink font-semibold">{from}–{to}</span> of <span className="text-ink font-semibold">{total}</span> {label}</p>
+      <p>Showing <span className="text-ink font-semibold">{from} to {to}</span> of <span className="text-ink font-semibold">{total}</span> {label}</p>
       <div className="flex items-center gap-2">
         <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1} aria-label="Previous page"
           className="p-2 rounded-xl border border-white/10 hover:bg-white/5 disabled:opacity-30"><ChevronLeft size={18} /></button>

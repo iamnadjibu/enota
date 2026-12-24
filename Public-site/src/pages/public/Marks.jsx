@@ -102,7 +102,7 @@ export default function Marks() {
               {loading ? <Loader2 size={18} className="animate-spin" /> : 'Search'}
             </button>
           </div>
-          <p id="reg-hint" className="text-sm text-subtle text-center mt-3">Spaces are ignored. Parents and partners can search too — no account needed.</p>
+          <p id="reg-hint" className="text-sm text-subtle text-center mt-3">Spaces are ignored. Parents and partners can search too, no account needed.</p>
         </form>
 
         <AnimatePresence mode="wait">
@@ -124,7 +124,7 @@ export default function Marks() {
                     <ul className="space-y-2 text-ink/90">
                       <li>• The number matches your enrolment card exactly (e.g. <span className="font-mono text-accent">KSP0101998</span>).</li>
                       <li>• You typed the digit <span className="font-mono">0</span>, not the letter <span className="font-mono">O</span>, and <span className="font-mono">1</span>, not <span className="font-mono">I</span>.</li>
-                      <li>• Your results may not be published yet — marks appear after your trainer submits them.</li>
+                      <li>• Your results may not be published yet. Marks appear after your trainer submits them.</li>
                       <li>• We searched both forms of the number, with and without the intake year (e.g. <span className="font-mono">26KSP0101998</span> and <span className="font-mono">KSP0101998</span>).</li>
                     </ul>
                   </div>
@@ -223,7 +223,7 @@ export default function Marks() {
                           <p className="font-medium">{c.course}</p>
                           <div className="hidden sm:block"><ScoreBar score={c.score ?? 0} /></div>
                           <div className="flex items-center gap-3 justify-end">
-                            <span className="font-mono font-semibold w-16 text-right">{c.score === null ? '—' : `${c.score}%`}</span>
+                            <span className="font-mono font-semibold w-16 text-right">{c.score === null ? 'Pending' : `${c.score}%`}</span>
                             <span className={`w-10 text-center font-bold ${c.passed ? 'text-accent' : 'text-red-300'}`}>{c.grade}</span>
                             {c.passed
                               ? <CheckCircle2 size={18} className="text-accent" aria-label="Passed" />

@@ -181,7 +181,7 @@ export function ForgotPasswordDialog({ open, onClose, onSubmit }) {
                 </div>
                 <h2 id="forgot-title" className="text-xl font-display font-bold mb-3">Check your inbox</h2>
                 <p className="text-muted text-sm leading-relaxed mb-6">
-                  If an account exists for <span className="text-ink font-medium">{email}</span>, we've sent a link to reset the password. It may take a minute — check your spam folder too.
+                  If an account exists for <span className="text-ink font-medium">{email}</span>, we've sent a link to reset the password. It may take a minute, so check your spam folder too.
                 </p>
                 <button onClick={close} className="btn-primary w-full py-3">Done</button>
               </div>

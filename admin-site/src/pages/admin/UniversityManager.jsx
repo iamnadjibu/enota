@@ -71,7 +71,7 @@ export default function UniversityManager() {
       const data = col === 'faculties' ? { name: n, parent: parent || '', requiredModules: [...new Set(required.map(m => m.trim().toUpperCase()).filter(Boolean))] } : { name: n }
       if (modal.item) {
         await updateDoc(doc(db, col, modal.item.id), { ...data, updatedAt: serverTimestamp() })
-        if (modal.item.name !== n) toast.info('Renamed. Records that used the old name keep it — update them or re-sync links if needed.', { duration: 8000 })
+        if (modal.item.name !== n) toast.info('Renamed. Records that used the old name keep it. Update them or resync links if needed.', { duration: 8000 })
       } else {
         await addDoc(collection(db, col), { ...data, createdAt: serverTimestamp() })
       }
@@ -122,9 +122,9 @@ export default function UniversityManager() {
   // after departments are moved between faculties.
   const resync = async () => {
     const ok = await confirm({
-      title: 'Re-sync faculty links?',
+      title: 'Resync faculty links?',
       message: 'Updates every course, marks record and profile so they follow the current links between combined and included faculties. Use this after changing which faculties Multimedia (or another combined faculty) includes.',
-      confirmLabel: 'Re-sync', tone: 'info',
+      confirmLabel: 'Resync', tone: 'info',
     })
     if (!ok) return
     setSyncing(true)
@@ -155,7 +155,7 @@ export default function UniversityManager() {
         changed += Math.min(400, jobs.length - i)
       }
       toast.success(changed ? `Updated ${changed} record(s).` : 'Everything is already in sync.')
-    } catch (err) { toast.fail(err, 'Re-sync stopped part-way. You can run it again safely.') } finally { setSyncing(false) }
+    } catch (err) { toast.fail(err, 'Resync stopped before it finished. You can run it again safely.') } finally { setSyncing(false) }
   }
 
   const Row = ({ item, depth = 0 }) => (
@@ -185,7 +185,7 @@ export default function UniversityManager() {
   return (
     <div className="space-y-8">
       <PageHeader title="Faculties" accent="& combined faculties" subtitle="A combined faculty (like Multimedia Production) includes other faculties: its trainees take their modules. Each included faculty also runs on its own.">
-        {tab === 'faculties' && <button onClick={resync} disabled={syncing} className="btn-outline"><RefreshCw size={16} className={syncing ? 'animate-spin' : ''} /> {syncing ? 'Syncing…' : 'Re-sync links'}</button>}
+        {tab === 'faculties' && <button onClick={resync} disabled={syncing} className="btn-outline"><RefreshCw size={16} className={syncing ? 'animate-spin' : ''} /> {syncing ? 'Syncing…' : 'Resync links'}</button>}
         <button onClick={() => open(tab === 'faculties' ? 'faculty' : 'institution')} className="btn-primary"><Plus size={18} /> Add {tab === 'faculties' ? 'faculty' : 'institution'}</button>
       </PageHeader>
 
@@ -238,7 +238,7 @@ export default function UniversityManager() {
             placeholder={modal?.kind === 'institution' ? 'e.g. KSP RWANDA' : 'e.g. PHOTOGRAPHY AND GRAPHIC DESIGN'} />
           {modal?.kind !== 'institution' && (
             <SelectField label="Also taught to a combined faculty" value={parent} onChange={e => setParent(e.target.value)}
-              options={[{ value: '', label: '— None —' }, ...tops.filter(t => t.id !== modal?.item?.id).map(t => t.name)]}
+              options={[{ value: '', label: 'None' }, ...tops.filter(t => t.id !== modal?.item?.id).map(t => t.name)]}
               hint={modal?.item && departmentsOf(faculties, modal.item.name).length ? 'This is a combined faculty (it includes others), so it should not be included in another one.' : 'Example: Filmmaking and Video Production → Multimedia Production.'} />
           )}
           {modal?.kind !== 'institution' && sharedCourses.length > 0 && (
@@ -278,7 +278,7 @@ export default function UniversityManager() {
                     <p className="text-xs font-semibold text-subtle mb-1.5">Required automatically from the faculties it includes ({inherited.length})</p>
                     <div className="flex flex-wrap gap-2">
                       {inherited.length ? inherited.map(m => <span key={m} className="chip chip-on opacity-80 cursor-default">{m}</span>)
-                        : <span className="text-sm text-subtle">None yet — set required modules on each included faculty first.</span>}
+                        : <span className="text-sm text-subtle">None yet. Set required modules on each included faculty first.</span>}
                     </div>
                   </div>
                 )}

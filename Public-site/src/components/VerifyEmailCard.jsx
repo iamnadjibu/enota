@@ -15,7 +15,7 @@ export default function VerifyEmailCard({ justRegistered = false }) {
     setBusy(true)
     try {
       if (await refreshUser()) {
-        toast.success('Email verified — welcome to eNOTA!')
+        toast.success('Email verified. Welcome to eNOTA!')
         navigate('/materials')
       } else {
         toast.info("Not verified yet. Open the link in the email, then press this button again.")
@@ -38,7 +38,7 @@ export default function VerifyEmailCard({ justRegistered = false }) {
       <div className="w-20 h-20 rounded-full bg-accent/10 border border-accent/40 flex items-center justify-center text-accent mb-7 mx-auto">
         <MailCheck size={38} aria-hidden="true" />
       </div>
-      <h2 className="text-2xl sm:text-3xl font-display font-bold mb-3">{justRegistered ? 'Account created — check your inbox' : 'Verify your email'}</h2>
+      <h2 className="text-2xl sm:text-3xl font-display font-bold mb-3">{justRegistered ? 'Account created. Check your inbox' : 'Verify your email'}</h2>
       <p className="text-muted mb-8 max-w-md mx-auto leading-relaxed">
         We sent a verification link to <span className="text-ink font-semibold break-all">{currentUser?.email}</span>.
         Open it to unlock your course materials. It can take a minute, and may land in spam.
@@ -47,7 +47,7 @@ export default function VerifyEmailCard({ justRegistered = false }) {
         <button onClick={check} disabled={busy} className="btn-primary px-7 py-3.5"><RefreshCw size={18} /> I've verified</button>
         <button onClick={resend} disabled={busy} className="btn-outline px-7 py-3.5"><Send size={18} /> Send the link again</button>
       </div>
-      <p className="text-sm text-subtle mt-8">Meanwhile you can <Link to="/marks" className="text-accent hover:underline">check your marks</Link> — that doesn't need an account.</p>
+      <p className="text-sm text-subtle mt-8">Meanwhile you can <Link to="/marks" className="text-accent hover:underline">check your marks</Link>, which doesn't need an account.</p>
     </div>
   )
 }

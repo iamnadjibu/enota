@@ -76,11 +76,11 @@ export default function AdminManager() {
 
   const approve = a => run(a.id, () => setStatus(a.id, 'active'), `${fullName(a)} can now sign in as a Faculty Admin.`)
   const decline = async a => {
-    if (await confirm({ title: `Decline ${fullName(a)}?`, message: 'They will not get admin access. You can re-activate them later.', confirmLabel: 'Decline' }))
+    if (await confirm({ title: `Decline ${fullName(a)}?`, message: 'They will not get admin access. You can reactivate them later.', confirmLabel: 'Decline' }))
       run(a.id, () => setStatus(a.id, 'declined'), `${fullName(a)}'s application was declined.`)
   }
   const suspend = async a => {
-    if (await confirm({ title: `Suspend ${fullName(a)}?`, message: 'They lose admin access immediately until you re-activate them.', confirmLabel: 'Suspend' }))
+    if (await confirm({ title: `Suspend ${fullName(a)}?`, message: 'They lose admin access immediately until you reactivate them.', confirmLabel: 'Suspend' }))
       run(a.id, () => setStatus(a.id, 'suspended'), `${fullName(a)} has been suspended.`)
   }
   const reactivate = a => run(a.id, () => setStatus(a.id, 'active'), `${fullName(a)} is active again.`)
@@ -196,7 +196,7 @@ export default function AdminManager() {
                         </div>
                       </td>
                       <td className="p-5 text-sm">
-                        <p className="text-ink/90">{[].concat(a.faculty || []).join(', ') || '—'}</p>
+                        <p className="text-ink/90">{[].concat(a.faculty || []).join(', ') || 'None'}</p>
                         <p className="text-subtle">{a.institution}</p>
                       </td>
                       <td className="p-5">

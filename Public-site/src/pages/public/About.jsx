@@ -13,10 +13,10 @@ const fadeInUp = {
 
 export default function About() {
   const services = [
-    { title: 'Video Production & Filmmaking', desc: 'From compelling promotional campaigns to high-end cinematic storytelling.' },
-    { title: 'Web Development', desc: 'Responsive, user-centric, and aesthetically striking websites.' },
+    { title: 'Video Production & Filmmaking', desc: 'From compelling promotional campaigns to cinematic storytelling of the highest standard.' },
+    { title: 'Web Development', desc: 'Responsive, user focused and aesthetically striking websites.' },
     { title: 'Graphic Design', desc: 'Translating brand identity into breathtaking visuals.' },
-    { title: 'Digital Marketing', desc: 'Data-driven marketing strategies to amplify your reach.' },
+    { title: 'Digital Marketing', desc: 'Marketing strategies guided by data to amplify your reach.' },
   ]
 
   return (
@@ -25,7 +25,7 @@ export default function About() {
         <motion.div {...fadeInUp} className="max-w-3xl mb-24">
           <h1 className="text-4xl md:text-6xl font-display font-extrabold mb-8 tracking-tight">About <span className="text-accent">Us</span></h1>
           <p className="text-xl text-white/70 leading-relaxed font-light">
-            Welcome to NEST Gates. Located in the heart of Rwanda, we are a Digital Solutions Team — young, creative minds bringing digital solutions to businesses, organizations, schools and other institutions, including the eNOTA Portal.
+            Welcome to NEST Gates. Located in the heart of Rwanda, we are a Digital Solutions Team of young, creative minds bringing digital solutions to businesses, organizations, schools and other institutions, including the eNOTA Portal.
           </p>
         </motion.div>
 
@@ -36,7 +36,7 @@ export default function About() {
                 <Target size={24} /> Our Mission
               </h2>
               <p className="text-muted leading-relaxed">
-                To empower businesses, brands, and creators through innovative digital solutions and world-class production services. We don't just complete projects; we turn bold concepts into digital realities.
+                To empower businesses, brands, and creators through innovative digital solutions and world class production services. We don't just complete projects; we turn bold concepts into digital realities.
               </p>
             </div>
             <div>

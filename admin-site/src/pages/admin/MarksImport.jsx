@@ -341,7 +341,7 @@ export default function MarksImport() {
 
             <div className="lg:col-span-2 card p-6 space-y-5">
               <SelectField label="Faculty that taught these modules" options={[
-                  ...(isSuperAdmin ? [{ value: ALL, label: 'All faculties — sort modules by faculty' }] : []),
+                  ...(isSuperAdmin ? [{ value: ALL, label: 'All faculties (sort modules by faculty)' }] : []),
                   ...(scope.length ? scope : [{ value: '', label: 'No faculties assigned' }]),
                 ]}
                 value={faculty} onChange={e => setFaculty(e.target.value)} hint={faculty === ALL ? 'Each module is matched to the faculty that teaches it (from your course list); each trainee’s marks go to their right record.' : `Each row is compared with the ${index.trainees.length} trainees already saved, in every faculty.`} />
@@ -423,9 +423,9 @@ export default function MarksImport() {
                         <div className="space-y-2">
                           <p className="text-sm text-muted">Reg number <span className="font-mono text-ink">{a.trainee.reg}</span> belongs to <span className="text-ink font-semibold">{a.trainee.firstName} {a.trainee.lastName}</span> in the database, but the sheet says <span className="text-ink font-semibold">{sheetName}</span>.</p>
                           <div role="radiogroup" className="flex flex-wrap gap-2">
-                            {opt('keep-db', `Same person — keep “${a.trainee.firstName} ${a.trainee.lastName}”`, x.decision, v => setDecision(r.key, v))}
-                            {opt('use-sheet', `Same person — rename to “${sheetName}”`, x.decision, v => setDecision(r.key, v))}
-                            {opt('different', 'Different person — I will correct the reg number', x.decision, v => setDecision(r.key, v))}
+                            {opt('keep-db', `Same person: keep “${a.trainee.firstName} ${a.trainee.lastName}”`, x.decision, v => setDecision(r.key, v))}
+                            {opt('use-sheet', `Same person: rename to “${sheetName}”`, x.decision, v => setDecision(r.key, v))}
+                            {opt('different', 'Different person: I will correct the reg number', x.decision, v => setDecision(r.key, v))}
                           </div>
                         </div>
                       )}
@@ -434,8 +434,8 @@ export default function MarksImport() {
                         <div className="space-y-2">
                           <p className="text-sm text-muted">{r.regNumber ? <>Reg number <span className="font-mono text-ink">{r.regNumber}</span> is not in the database</> : 'This row has no reg number'}, but the name matches {a.candidates.length > 1 ? 'these trainees' : 'a trainee'}. Is it the same person?</p>
                           <div role="radiogroup" className="flex flex-wrap gap-2">
-                            {a.candidates.map(t => opt(t.reg, `Yes — ${t.firstName} ${t.lastName} (${t.reg} · ${[...new Set(t.records.map(rec => rec.faculty))].join(', ')})`, x.decision, v => setDecision(r.key, v)))}
-                            {opt('new', 'No — this is a new trainee', x.decision, v => setDecision(r.key, v))}
+                            {a.candidates.map(t => opt(t.reg, `Yes, ${t.firstName} ${t.lastName} (${t.reg} · ${[...new Set(t.records.map(rec => rec.faculty))].join(', ')})`, x.decision, v => setDecision(r.key, v)))}
+                            {opt('new', 'No, this is a new trainee', x.decision, v => setDecision(r.key, v))}
                           </div>
                         </div>
                       )}
@@ -513,7 +513,7 @@ export default function MarksImport() {
                           <td className="p-3">
                             <input aria-label="Registration number" className={`${cell} font-mono uppercase`} value={r.regNumber} onChange={e => update(r.key, { regNumber: e.target.value.replace(/\s+/g, '').toUpperCase() })} />
                             {x.needsDecision ? (
-                              <p className="text-xs text-amber-300 mt-1">Possible existing trainee — decide above</p>
+                              <p className="text-xs text-amber-300 mt-1">Possible existing trainee. Decide above</p>
                             ) : (
                               <div className="text-xs mt-1 space-y-0.5">
                                 <p className={x.trainee ? 'text-accent' : 'text-subtle'}>{x.trainee ? 'Existing trainee' : 'New trainee'}</p>
@@ -535,7 +535,7 @@ export default function MarksImport() {
                           </td>
                           <td className="p-3">
                             <select aria-label="Gender" className={cell} value={r.gender} onChange={e => update(r.key, { gender: e.target.value })}>
-                              <option className="bg-surface" value="">—</option><option className="bg-surface">Male</option><option className="bg-surface">Female</option>
+                              <option className="bg-surface" value="">Not set</option><option className="bg-surface">Male</option><option className="bg-surface">Female</option>
                             </select>
                           </td>
                           {faculty === ALL && (
@@ -555,13 +555,13 @@ export default function MarksImport() {
                             return (
                               <td key={c} className="p-3">
                                 <input aria-label={`${c} score for ${r.firstName}`} type="number" step="0.01" min="0" max="100" inputMode="decimal"
-                                  className={`${cell} text-right ${bad ? 'border-red-400 text-red-200' : ''}`} value={v ?? ''} placeholder="—"
+                                  className={`${cell} text-right ${bad ? 'border-red-400 text-red-200' : ''}`} value={v ?? ''} placeholder="Score"
                                   onChange={e => setScore(r.key, c, e.target.value)} />
                               </td>
                             )
                           })}
                           <td className="p-3 text-center whitespace-nowrap">
-                            {s.total ? <><span className="font-bold text-accent">{s.average.toFixed(1)}%</span> <span className="text-muted">{calculateGrade(s.average)}</span></> : '—'}
+                            {s.total ? <><span className="font-bold text-accent">{s.average.toFixed(1)}%</span> <span className="text-muted">{calculateGrade(s.average)}</span></> : 'No scores'}
                             {r.include && p.length > 0 && <p className="text-xs text-amber-300 mt-1">{p.join(' · ')}</p>}
                           </td>
                           <td className="p-3 pr-5"><button onClick={() => setRows(rs => rs.filter(x => x.key !== r.key))} aria-label="Remove row" className="p-1.5 text-subtle hover:text-red-300"><Trash2 size={16} /></button></td>

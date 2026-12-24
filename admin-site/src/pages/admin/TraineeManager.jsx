@@ -103,7 +103,7 @@ export default function TraineeManager() {
   return (
     <div className="space-y-8">
       <PageHeader title="Trainee" accent="Manager"
-        subtitle={isSuperAdmin ? 'Every trainee registered on eNOTA Portal.' : 'Trainees in your faculties, including combined-faculty trainees who take your modules.'}>
+        subtitle={isSuperAdmin ? 'Every trainee registered on eNOTA Portal.' : 'Trainees in your faculties, including trainees from combined faculties who take your modules.'}>
         <button onClick={exportCsv} disabled={!filtered.length} className="btn-outline"><Download size={16} /> Export CSV</button>
       </PageHeader>
 
@@ -115,7 +115,7 @@ export default function TraineeManager() {
         ].map((s, i) => (
           <motion.div key={s.label} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0, transition: { delay: i * 0.08 } }} className="card p-5">
             <p className="text-sm text-muted">{s.label}</p>
-            <p className="text-3xl font-display font-bold mt-1">{loading ? '—' : s.value}</p>
+            <p className="text-3xl font-display font-bold mt-1">{loading ? '…' : s.value}</p>
           </motion.div>
         ))}
       </div>
@@ -162,14 +162,14 @@ export default function TraineeManager() {
                       <p className="font-semibold">{fullName(t)}</p>
                       <a href={`mailto:${t.email}`} className="text-sm text-subtle hover:text-accent inline-flex items-center gap-1"><Mail size={12} />{t.email}</a>
                     </td>
-                    <td className="p-4 font-mono text-sm">{t.regNumber || '—'}</td>
+                    <td className="p-4 font-mono text-sm">{t.regNumber || 'Not set'}</td>
                     <td className="p-4 text-sm">
                       <div className="flex flex-wrap gap-1.5">
                         {asList(t.faculty).map(f => <span key={f} className="px-2 py-0.5 rounded-full bg-accent/10 text-accent text-xs">{f}</span>)}
                       </div>
                       <p className="text-subtle text-xs mt-1">{t.institution}</p>
                     </td>
-                    <td className="p-4 text-sm text-muted">{(showRemoved ? t._entry?.removedAt : t.createdAt)?.slice(0, 10) || '—'}</td>
+                    <td className="p-4 text-sm text-muted">{(showRemoved ? t._entry?.removedAt : t.createdAt)?.slice(0, 10) || 'Unknown'}</td>
                     {isSuperAdmin && (
                       <td className="p-4 pr-6 text-right">
                         {showRemoved
