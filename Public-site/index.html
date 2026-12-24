@@ -28,9 +28,8 @@
 
     <!--
       Structured data (Schema.org JSON-LD). Describes the eNOTA Portal website
-      and identifies NEST Gates as the team that designed and developed it
-      (WebSite.creator). The site's own name, description, Open Graph tags and
-      ownership are unchanged.
+      (publisher: NAD NETWORKS) and identifies NEST Gates as the team that
+      designed and developed it (creator).
     -->
     <script type="application/ld+json">
     {
@@ -43,7 +42,13 @@
           "name": "eNOTA Portal",
           "description": "eNOTA Portal: check marks, download transcripts and access learning materials for Filmmaking, Video Production and Digital Arts trainees.",
           "inLanguage": "en",
+          "publisher": { "@id": "https://enotaportal.web.app/#publisher" },
           "creator": { "@id": "https://nestgates.site/#organization" }
+        },
+        {
+          "@type": "Organization",
+          "@id": "https://enotaportal.web.app/#publisher",
+          "name": "NAD NETWORKS"
         },
         {
           "@type": "Organization",
