@@ -133,7 +133,7 @@ export default function Home() {
             <h2 className="text-3xl md:text-5xl font-display font-bold leading-tight mb-5">
               Everything a trainee needs, <span className="text-accent">in one portal</span>
             </h2>
-            <p className="text-lg text-muted">Built by NEST Gates for Filmmaking, Video Production, Photography, Colour Grading, AI Filmmaking and more.</p>
+            <p className="text-lg text-muted">eNOTA Portal serves trainees in Filmmaking, Video Production, Photography, Colour Grading, AI Filmmaking and more.</p>
           </motion.div>
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
             {FEATURES.map((f, i) => (
